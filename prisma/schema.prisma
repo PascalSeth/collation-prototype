@@ -1,0 +1,349 @@
+// ==============================================================================
+// PRISMA CONFIGURATION & DATASOURCE (Prisma 7 Specification)
+// ==============================================================================
+
+generator client {
+  provider = "prisma-client"
+  output   = "../app/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ==============================================================================
+// ENUMS (Fixed Workflows & Severities)
+// ==============================================================================
+
+enum EventStatus {
+  UPCOMING
+  ACTIVE
+  COMPLETED
+}
+
+enum UserRole {
+  SUPER_ADMIN
+  HQ_ADMIN
+  REGIONAL_COORD
+  COLLATION_AGENT
+  POLLING_OBSERVER
+}
+
+enum CertificationStatus {
+  PENDING
+  COLLATING
+  CERTIFIED
+  REJECTED
+  VERIFIED
+}
+
+enum IncidentSeverity {
+  INFO
+  WARNING
+  CRITICAL
+}
+
+enum IncidentStatus {
+  PENDING
+  INVESTIGATING
+  UNDER_REVIEW
+  BLOCKED
+  RESOLVED
+}
+
+// ==============================================================================
+// DYNAMIC EVENT TYPES & SCOPES (Configurable from UI)
+// ==============================================================================
+
+model EventType {
+  id          String   @id @default(cuid())
+  code        String   @unique // e.g., "PRES_PRIMARY", "PARL_PRIMARY", "BRANCH_EXEC"
+  name        String   // e.g., "Presidential Primary", "Branch Executive Election"
+  description String?
+  badgeStyle  String?  // Tailwind class string e.g., "bg-emerald-900/20 text-emerald-300"
+  
+  // Scope tier suggestion
+  scopeLevel  String   @default("NATIONAL") // NATIONAL, REGIONAL, CONSTITUENCY, BRANCH
+
+  events      ElectionEvent[]
+
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+// ==============================================================================
+// ELECTION EVENTS & CANDIDATES
+// ==============================================================================
+
+model ElectionEvent {
+  id                 String                    @id @default(cuid())
+  slug               String                    @unique // e.g. "presidential-primary-2026"
+  name               String                    // e.g. "2026 NDC Presidential Primary"
+  
+  // Dynamic relation to EventType model
+  eventTypeId        String
+  eventType          EventType                 @relation(fields: [eventTypeId], references: [id])
+  
+  status             EventStatus               @default(UPCOMING)
+  scope              String                    @default("NATIONAL") // NATIONAL, REGIONAL, CONSTITUENCY
+  eventDate          DateTime
+  registeredMembers  Int                       @default(0)
+  totalVotingCenters Int                       @default(0)
+  description        String?
+
+  // Relations
+  candidates         EventCandidate[]
+  pinkSheets         PinkSheet[]
+  constituencyCerts  ConstituencyCertification[]
+  regionalCerts      RegionalCertification[]
+
+  createdAt          DateTime                  @default(now())
+  updatedAt          DateTime                  @updatedAt
+}
+
+model Candidate {
+  id           String           @id @default(cuid())
+  name         String           // e.g. "John Dramani Mahama"
+  shortName    String           // e.g. "Mahama"
+  code         String           @unique // e.g. "JDM"
+  currentRole  String           // e.g. "Former President"
+  colorHex     String           @default("#10b981")
+  photoUrl    String?  // Supabase storage path, e.g. "JDM/a1b2c3.jpg"
+  
+  events       EventCandidate[]
+  votes        VoteResult[]
+
+  createdAt    DateTime         @default(now())
+  updatedAt    DateTime         @updatedAt
+}
+
+// Join model linking Candidates to Events with ballot position
+model EventCandidate {
+  id             String        @id @default(cuid())
+  eventId        String
+  event          ElectionEvent @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  candidateId    String
+  candidate      Candidate     @relation(fields: [candidateId], references: [id], onDelete: Cascade)
+  ballotPosition Int           @default(1)
+
+  @@unique([eventId, candidateId])
+}
+
+// ==============================================================================
+// GEOGRAPHICAL HIERARCHY (Region ➔ Constituency ➔ Polling Station)
+// ==============================================================================
+
+model Region {
+  id             String                  @id @default(cuid())
+  code           String                  @unique // e.g. "GAR", "ASH"
+  name           String                  @unique // e.g. "Greater Accra"
+  
+  constituencies Constituency[]
+  users          User[]
+  certifications RegionalCertification[]
+
+  createdAt      DateTime                @default(now())
+  updatedAt      DateTime                @updatedAt
+}
+
+model Constituency {
+  id              String                      @id @default(cuid())
+  code            String                      @unique // e.g. "AYW_CTR"
+  name            String                      // e.g. "Ayawaso Central"
+  regionId        String
+  region          Region                      @relation(fields: [regionId], references: [id])
+  
+  pollingStations PollingStation[]
+  certifications  ConstituencyCertification[]
+  users           User[]
+
+  createdAt       DateTime                    @default(now())
+  updatedAt       DateTime                    @updatedAt
+
+  @@unique([regionId, name])
+}
+
+model PollingStation {
+  id               String          @id @default(cuid())
+  code             String          @unique // e.g. "C120401"
+  name             String          // e.g. "Bole Bamboi Center B"
+  constituencyId   String
+  constituency     Constituency    @relation(fields: [constituencyId], references: [id])
+  registeredVoters Int             @default(0)
+
+  pinkSheets       PinkSheet[]
+  incidents        Incident[]
+  users            User[]
+
+  createdAt        DateTime        @default(now())
+  updatedAt        DateTime        @updatedAt
+}
+
+// ==============================================================================
+// USERS & AUTHENTICATION
+// ==============================================================================
+
+model User {
+  id                     String                      @id @default(cuid())
+  customId               String?                     @unique // e.g. "NDC-RC-001"
+  name                   String
+  email                  String                      @unique
+  phone                  String?
+  pinHash                String?
+  eventPin               String?                     // System auto-generated 6-digit security PIN (e.g. 849201)
+  plainPassword          String?                     // System auto-generated default password (e.g. Pass#849201)
+  passwordHash           String?                     // Hashed password for authentication
+  role                   UserRole                    @default(POLLING_OBSERVER)
+  status                 String                      @default("Active") // Active, Inactive, Suspended
+  twoFactorEnabled       Boolean                     @default(false)
+  
+  // User Scope Assignments
+  assignedRegionId       String?
+  assignedRegion         Region?                     @relation(fields: [assignedRegionId], references: [id])
+  assignedConstituencyId String?
+  assignedConstituency   Constituency?               @relation(fields: [assignedConstituencyId], references: [id])
+  assignedStationId      String?
+  assignedStation        PollingStation?             @relation(fields: [assignedStationId], references: [id])
+
+  // System Relations
+  pinkSheetsSubmitted    PinkSheet[]                 @relation("SubmittedBy")
+  constituencyCertsDone  ConstituencyCertification[]
+  regionalCertsDone      RegionalCertification[]
+  incidentsReported      Incident[]                  @relation("ReportedBy")
+  auditLogs              AuditLog[]
+  
+  lastActiveAt           DateTime?
+  createdAt              DateTime                    @default(now())
+  updatedAt              DateTime                    @updatedAt
+}
+
+// ==============================================================================
+// PINK SHEETS & VOTE COLLATION
+// ==============================================================================
+
+model PinkSheet {
+  id               String              @id @default(cuid())
+  eventId          String
+  event            ElectionEvent       @relation(fields: [eventId], references: [id])
+  pollingStationId String
+  pollingStation   PollingStation      @relation(fields: [pollingStationId], references: [id])
+  submittedById    String
+  submittedBy      User                @relation("SubmittedBy", fields: [submittedById], references: [id])
+
+  status           CertificationStatus @default(PENDING)
+  totalVotesCast   Int                 @default(0)
+  rejectedVotes    Int                 @default(0)
+  validVotes       Int                 @default(0)
+  overVotingFlag   Boolean             @default(false)
+  imageUrls        String[]            // Uploaded pink sheet document images
+  submissionMethod String              @default("APP") // APP, SMS, MANUAL
+
+  voteResults      VoteResult[]
+  incidents        Incident[]
+
+  createdAt        DateTime            @default(now())
+  updatedAt        DateTime            @updatedAt
+
+  @@unique([eventId, pollingStationId]) // One statement of poll per station per election event
+}
+
+model VoteResult {
+  id          String    @id @default(cuid())
+  pinkSheetId String
+  pinkSheet   PinkSheet @relation(fields: [pinkSheetId], references: [id], onDelete: Cascade)
+  candidateId String
+  candidate   Candidate @relation(fields: [candidateId], references: [id])
+  votesCount  Int       @default(0)
+
+  @@unique([pinkSheetId, candidateId])
+}
+
+// ==============================================================================
+// MULTI-TIER CERTIFICATION WORKFLOW
+// ==============================================================================
+
+model ConstituencyCertification {
+  id             String              @id @default(cuid())
+  eventId        String
+  event          ElectionEvent       @relation(fields: [eventId], references: [id])
+  constituencyId String
+  constituency   Constituency        @relation(fields: [constituencyId], references: [id])
+  certifiedById  String
+  certifiedBy    User                @relation(fields: [certifiedById], references: [id])
+  
+  status         CertificationStatus @default(PENDING)
+  certifiedAt    DateTime?
+  notes          String?
+
+  createdAt      DateTime            @default(now())
+  updatedAt      DateTime            @updatedAt
+
+  @@unique([eventId, constituencyId])
+}
+
+model RegionalCertification {
+  id            String              @id @default(cuid())
+  eventId       String
+  event         ElectionEvent       @relation(fields: [eventId], references: [id])
+  regionId      String
+  region        Region              @relation(fields: [regionId], references: [id])
+  certifiedById String
+  certifiedBy   User                @relation(fields: [certifiedById], references: [id])
+  
+  status        CertificationStatus @default(PENDING)
+  certifiedAt   DateTime?
+  notes         String?
+
+  createdAt     DateTime            @default(now())
+  updatedAt     DateTime            @updatedAt
+
+  @@unique([eventId, regionId])
+}
+
+// ==============================================================================
+// INCIDENTS & AUDIT TRAIL
+// ==============================================================================
+
+model Incident {
+  id               String           @id @default(cuid())
+  pollingStationId String?
+  pollingStation   PollingStation?  @relation(fields: [pollingStationId], references: [id])
+  pinkSheetId      String?
+  pinkSheet        PinkSheet?       @relation(fields: [pinkSheetId], references: [id])
+  reportedById     String
+  reportedBy       User             @relation("ReportedBy", fields: [reportedById], references: [id])
+  
+  issue            String           // e.g. "Over-voting", "Voter intimidation"
+  severity         IncidentSeverity @default(WARNING)
+  status           IncidentStatus   @default(PENDING)
+  notes            String?
+
+  createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @updatedAt
+}
+
+model AuditLog {
+  id           String   @id @default(cuid())
+  userId       String
+  user         User     @relation(fields: [userId], references: [id])
+  action       String   // e.g., "Votes corrected", "Constituency certified"
+  actionLabel  String?  // e.g., "Certified", "Overridden"
+  targetEntity String   // e.g., "PinkSheet", "Constituency"
+  targetId     String   // e.g., "Bole Central Ctr 1"
+  fieldChanged String?  // e.g., "Regional Total"
+  beforeValue  String?
+  afterValue   String?
+  reason       String?
+  entryMethod  String   @default("DIRECT") // DIRECT, SMS, OVERRIDE
+  ipAddress    String?
+
+  createdAt    DateTime @default(now())
+}
+
+model SystemSetting {
+  id        String   @id @default(cuid())
+  key       String   @unique
+  value     String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}

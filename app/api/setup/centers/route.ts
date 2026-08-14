@@ -1,0 +1,172 @@
+import { NextResponse } from 'next/server';
+import prisma from '../../../../lib/prisma';
+
+export async function GET(request: Request) {
+  try {
+    const { searchParams } = new URL(request.url);
+    const constituencyId = searchParams.get('constituencyId');
+
+    const where = constituencyId ? { constituencyId } : {};
+
+    const stations = await prisma.pollingStation.findMany({
+      where,
+      include: {
+        constituency: {
+          select: {
+            id: true,
+            name: true,
+            code: true,
+            region: {
+              select: {
+                id: true,
+                name: true,
+                code: true,
+              },
+            },
+          },
+        },
+        _count: {
+          select: {
+            pinkSheets: true,
+            incidents: true,
+          },
+        },
+      },
+      orderBy: { name: 'asc' },
+    });
+
+    const mapped = stations.map(s => ({
+      id: s.id,
+      code: s.code,
+      name: s.name,
+      registeredVoters: s.registeredVoters,
+      constituencyId: s.constituencyId,
+      constituencyName: s.constituency.name,
+      constituencyCode: s.constituency.code,
+      regionName: s.constituency.region.name,
+      pinkSheetsCount: s._count.pinkSheets,
+      incidentsCount: s._count.incidents,
+    }));
+
+    return NextResponse.json(mapped);
+  } catch (error: any) {
+    console.error('Error fetching polling stations:', error);
+    return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
+  }
+}
+
+export async function POST(request: Request) {
+  try {
+    const body = await request.json();
+    const { constituencyId, centers, name, code, registeredVoters } = body;
+
+    if (!constituencyId) {
+      return NextResponse.json({ error: 'Constituency ID is required' }, { status: 400 });
+    }
+
+    const constituency = await prisma.constituency.findUnique({
+      where: { id: constituencyId },
+    });
+
+    if (!constituency) {
+      return NextResponse.json({ error: 'Constituency not found' }, { status: 404 });
+    }
+
+    let createdCenters: any[] = [];
+
+    // Bulk creation support
+    if (Array.isArray(centers) && centers.length > 0) {
+      for (const item of centers) {
+        if (!item.name) continue;
+        const cleanName = item.name.trim();
+        const baseCode = (item.code || cleanName.toUpperCase().replace(/[^A-Z0-9]/g, '')).slice(0, 6);
+        const uniqueCode = `${baseCode}_${Math.floor(Math.random() * 900 + 100)}`;
+        const voters = parseInt(item.registeredVoters) || 500;
+
+        const station = await prisma.pollingStation.create({
+          data: {
+            name: cleanName,
+            code: uniqueCode,
+            registeredVoters: voters,
+            constituencyId: constituency.id,
+          },
+        });
+        createdCenters.push(station);
+      }
+    } else if (name) {
+      // Single creation support
+      const cleanName = name.trim();
+      const baseCode = (code || cleanName.toUpperCase().replace(/[^A-Z0-9]/g, '')).slice(0, 6);
+      const uniqueCode = code ? code.trim().toUpperCase() : `${baseCode}_${Math.floor(Math.random() * 900 + 100)}`;
+      const voters = parseInt(registeredVoters) || 500;
+
+      const station = await prisma.pollingStation.create({
+        data: {
+          name: cleanName,
+          code: uniqueCode,
+          registeredVoters: voters,
+          constituencyId: constituency.id,
+        },
+      });
+      createdCenters.push(station);
+    } else {
+      return NextResponse.json({ error: 'Voting center name is required' }, { status: 400 });
+    }
+
+    return NextResponse.json({
+      success: true,
+      createdCount: createdCenters.length,
+      centers: createdCenters,
+    });
+  } catch (error: any) {
+    console.error('Error creating polling stations:', error);
+    if (error.code === 'P2002') {
+      return NextResponse.json({ error: 'A voting center with this code already exists.' }, { status: 400 });
+    }
+    return NextResponse.json({ error: 'Failed to create voting center' }, { status: 500 });
+  }
+}
+
+export async function PUT(request: Request) {
+  try {
+    const { id, name, code, registeredVoters } = await request.json();
+
+    if (!id) {
+      return NextResponse.json({ error: 'Center ID is required' }, { status: 400 });
+    }
+
+    const updated = await prisma.pollingStation.update({
+      where: { id },
+      data: {
+        ...(name ? { name: name.trim() } : {}),
+        ...(code ? { code: code.trim().toUpperCase() } : {}),
+        ...(registeredVoters !== undefined ? { registeredVoters: parseInt(registeredVoters) || 0 } : {}),
+      },
+    });
+
+    return NextResponse.json({ success: true, center: updated });
+  } catch (error: any) {
+    console.error('Error updating polling station:', error);
+    return NextResponse.json({ error: 'Failed to update voting center' }, { status: 500 });
+  }
+}
+
+export async function DELETE(request: Request) {
+  try {
+    const { searchParams } = new URL(request.url);
+    const id = searchParams.get('id');
+
+    if (!id) {
+      return NextResponse.json({ error: 'Center ID is required' }, { status: 400 });
+    }
+
+    await prisma.pollingStation.delete({
+      where: { id },
+    });
+
+    return NextResponse.json({ success: true });
+  } catch (error: any) {
+    console.error('Error deleting polling station:', error);
+    return NextResponse.json({ error: 'Failed to delete voting center' }, { status: 500 });
+  }
+}
