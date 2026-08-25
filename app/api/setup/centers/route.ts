@@ -5,8 +5,9 @@ export async function GET(request: Request) {
   try {
     const { searchParams } = new URL(request.url);
     const constituencyId = searchParams.get('constituencyId');
+    const eventId = searchParams.get('eventId');
 
-    const where = constituencyId ? { constituencyId } : {};
+    const where: any = constituencyId ? { constituencyId } : {};
 
     const stations = await prisma.pollingStation.findMany({
       where,
@@ -25,9 +26,14 @@ export async function GET(request: Request) {
             },
           },
         },
+        pinkSheets: eventId ? {
+          where: { eventId },
+          select: { id: true, status: true }
+        } : {
+          select: { id: true, status: true }
+        },
         _count: {
           select: {
-            pinkSheets: true,
             incidents: true,
           },
         },
@@ -44,7 +50,9 @@ export async function GET(request: Request) {
       constituencyName: s.constituency.name,
       constituencyCode: s.constituency.code,
       regionName: s.constituency.region.name,
-      pinkSheetsCount: s._count.pinkSheets,
+      pinkSheetsCount: s.pinkSheets.length,
+      hasSubmittedPinkSheet: s.pinkSheets.length > 0,
+      pinkSheetStatus: s.pinkSheets[0]?.status || null,
       incidentsCount: s._count.incidents,
     }));
 

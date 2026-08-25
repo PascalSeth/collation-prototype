@@ -33,7 +33,8 @@ export default function AgentsPage() {
   const fetchAgents = async (isManual = false) => {
     if (isManual) setRefreshing(true);
     try {
-      const res = await fetch('/api/setup/agents');
+      const url = selectedEvent?.id ? `/api/setup/agents?eventId=${selectedEvent.id}` : '/api/setup/agents';
+      const res = await fetch(url);
       if (res.ok) {
         const data = await res.json();
         setAgents(data || []);
@@ -48,7 +49,7 @@ export default function AgentsPage() {
 
   useEffect(() => {
     fetchAgents();
-  }, []);
+  }, [selectedEvent?.id]);
 
   const filtered = agents.filter(a => {
     const q = search.toLowerCase();
@@ -86,7 +87,7 @@ export default function AgentsPage() {
           <Search size={12} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
           <input
             value={search} onChange={e => setSearch(e.target.value)}
-            placeholder="Search by name, ID, phone, constituencyâ€¦"
+            placeholder="Search by name, ID, phone, constituency"
             className="w-full pl-8 pr-3 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-[11px] text-slate-700 focus:outline-none"
           />
         </div>
@@ -126,7 +127,7 @@ export default function AgentsPage() {
                         </div>
                         <div>
                           <p className="font-bold text-slate-700">{a.name}</p>
-                          <p className="text-[9px] text-slate-400 font-mono">{a.id} Â· {a.phone}</p>
+                          <p className="text-[9px] text-slate-400 font-mono">{a.id} · {a.phone}</p>
                         </div>
                       </div>
                     </td>
@@ -137,12 +138,11 @@ export default function AgentsPage() {
                     </td>
                     <td className="px-4 py-3">
                       <p className="font-medium text-slate-700">{a.constituency || 'Unassigned'}</p>
-                      <p className="text-[9px] text-slate-400">{a.region} {a.centerCode && `Â· ${a.centerCode}`}</p>
+                      <p className="text-[9px] text-slate-400">{a.region} {a.centerCode && `· ${a.centerCode}`}</p>
                     </td>
                     <td className="px-4 py-3">
-                      <span className={`px-2 py-0.5 rounded text-[9px] font-bold border ${
-                        a.status === 'Active' ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-red-50 text-red-600 border-red-200'
-                      }`}>
+                      <span className={`px-2 py-0.5 rounded text-[9px] font-bold border ${a.status === 'Active' ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-red-50 text-red-600 border-red-200'
+                        }`}>
                         {a.status}
                       </span>
                     </td>

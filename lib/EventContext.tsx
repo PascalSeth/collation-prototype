@@ -50,7 +50,7 @@ export function EventProvider({ children }: { children: React.ReactNode }) {
             scope: (e.scope?.toLowerCase() as any) || 'national',
             registeredMembers: e.registeredMembers || 0,
             totalVotingCenters: e.totalCenters || 0,
-            reportingCenters: 0,
+            reportingCenters: e.reportingCenters || 0,
             description: e.description || '',
             candidates: (e.candidates || []).map((c: any) => ({
               id: c.id,
@@ -69,7 +69,15 @@ export function EventProvider({ children }: { children: React.ReactNode }) {
           }));
 
           setAllEvents(mapped);
-          const active = mapped.find(e => e.status === 'Active') || mapped[0];
+          
+          // Check if previously selected event is saved in localStorage
+          let preferredId: string | null = null;
+          if (typeof window !== 'undefined') {
+            preferredId = localStorage.getItem('ndc_selected_event_id');
+          }
+
+          const existing = mapped.find(e => e.id === preferredId);
+          const active = existing || mapped.find(e => e.status === 'Active') || mapped[0];
           setSelectedEvent(active);
         }
       }
@@ -78,12 +86,20 @@ export function EventProvider({ children }: { children: React.ReactNode }) {
     }
   };
 
+  const handleSetSelectedEvent = (evt: ElectionEvent) => {
+    setSelectedEvent(evt);
+    if (typeof window !== 'undefined' && evt?.id) {
+      localStorage.setItem('ndc_selected_event_id', evt.id);
+      window.dispatchEvent(new CustomEvent('election-event-changed', { detail: evt }));
+    }
+  };
+
   useEffect(() => {
     fetchEvents();
   }, []);
 
   return (
-    <EventContext.Provider value={{ selectedEvent, setSelectedEvent, allEvents, refreshEvents: fetchEvents }}>
+    <EventContext.Provider value={{ selectedEvent, setSelectedEvent: handleSetSelectedEvent, allEvents, refreshEvents: fetchEvents }}>
       {children}
     </EventContext.Provider>
   );

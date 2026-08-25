@@ -1,7 +1,10 @@
 import { SignJWT, jwtVerify } from 'jose';
 
 const SECRET_KEY = new TextEncoder().encode(
-  process.env.JWT_SECRET || 'ndc-ghana-collation-prototype-secret-key-2026-safe-default'
+  process.env.JWT_SECRET ||
+  process.env.AUTH_SECRET ||
+  process.env.NEXTAUTH_SECRET ||
+  'ndc-ghana-collation-prototype-secret-key-2026-safe-default'
 );
 
 /**
@@ -34,7 +37,7 @@ export async function verifyToken(token: string) {
   try {
     const { payload } = await jwtVerify(token, SECRET_KEY);
     return payload;
-  } catch (err) {
+  } catch {
     return null;
   }
 }

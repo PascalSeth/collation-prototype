@@ -5,6 +5,7 @@ import {
   Building2, TrendingUp, RefreshCw, ChevronRight, MapPin, Eye, Filter, Search, Loader2, Sparkles, ShieldCheck
 } from 'lucide-react';
 import NationalPieChart from '../../components/NationalPieChart';
+import { useEvent } from '../../lib/EventContext';
 
 interface StatCardProps {
   label: string;
@@ -31,13 +32,13 @@ function StatCard({ label, value, sub, icon: Icon, accent }: StatCardProps) {
 
 function StatusBadge({ status }: { status: string }) {
   const styles: Record<string, string> = {
-    Certified:    'bg-emerald-50 text-emerald-700 border-emerald-200',
-    Collating:    'bg-blue-50 text-blue-700 border-blue-200',
-    Pending:      'bg-amber-50 text-amber-700 border-amber-200',
-    RESOLVED:     'bg-emerald-50 text-emerald-700 border-emerald-200',
+    Certified: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+    Collating: 'bg-blue-50 text-blue-700 border-blue-200',
+    Pending: 'bg-amber-50 text-amber-700 border-amber-200',
+    RESOLVED: 'bg-emerald-50 text-emerald-700 border-emerald-200',
     UNDER_REVIEW: 'bg-amber-50 text-amber-700 border-amber-200',
-    BLOCKED:      'bg-red-50 text-red-700 border-red-200',
-    INVESTIGATING:'bg-purple-50 text-purple-700 border-purple-200',
+    BLOCKED: 'bg-red-50 text-red-700 border-red-200',
+    INVESTIGATING: 'bg-purple-50 text-purple-700 border-purple-200',
   };
   return (
     <span className={`px-2 py-0.5 text-[10px] font-bold rounded-full border whitespace-nowrap ${styles[status] ?? 'bg-slate-50 text-slate-600 border-slate-200'}`}>
@@ -47,6 +48,7 @@ function StatusBadge({ status }: { status: string }) {
 }
 
 export default function DashboardPage() {
+  const { selectedEvent } = useEvent();
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState('All');
   const [loading, setLoading] = useState(true);
@@ -69,35 +71,41 @@ export default function DashboardPage() {
     auditLogs: [],
   });
 
-  useEffect(() => {
-    async function fetchDashboard() {
-      try {
-        const res = await fetch('/api/dashboard');
-        if (res.ok) {
-          const data = await res.json();
-          setDashboardData({
-            activeEvent: data.event || data.activeEvent || null,
-            candidates: data.candidates || [],
-            totalVotes: data.totalVotesCast !== undefined ? data.totalVotesCast : (data.totalVotes || 0),
-            totalPinkSheetsSubmitted: data.totalPinkSheetsSubmitted || 0,
-            regionalSummaries: data.regionalStats || data.regionalSummaries || [],
-            incidents: data.incidents || [],
-            auditLogs: data.auditLogs || [],
-          });
-        }
-      } catch (err) {
-        console.error('Error loading dashboard data:', err);
-      } finally {
-        setLoading(false);
+  const fetchDashboard = async (isSilent = false) => {
+    if (!isSilent) setLoading(true);
+    try {
+      const url = selectedEvent?.id ? `/api/dashboard?eventId=${selectedEvent.id}` : '/api/dashboard';
+      const res = await fetch(url);
+      if (res.ok) {
+        const data = await res.json();
+        setDashboardData({
+          activeEvent: data.event || data.activeEvent || null,
+          candidates: data.candidates || [],
+          totalVotes: data.totalVotesCast !== undefined ? data.totalVotesCast : (data.totalVotes || 0),
+          totalPinkSheetsSubmitted: data.totalPinkSheetsSubmitted || 0,
+          regionalSummaries: data.regionalStats || data.regionalSummaries || [],
+          incidents: data.incidents || [],
+          auditLogs: data.auditLogs || [],
+        });
       }
+    } catch (err) {
+      console.error('Error loading dashboard data:', err);
+    } finally {
+      setLoading(false);
     }
+  };
+
+  useEffect(() => {
     fetchDashboard();
-  }, []);
+
+    const interval = setInterval(() => fetchDashboard(true), 8000);
+    return () => clearInterval(interval);
+  }, [selectedEvent?.id]);
 
   const candidates = dashboardData.candidates || [];
   const totalVotes = dashboardData.totalVotes || 0;
   const regionalSummaries = dashboardData.regionalSummaries || [];
-  
+
   const totalCentersIn = regionalSummaries.reduce((sum, r) => sum + r.centersIn, 0);
   const totalCentersAll = regionalSummaries.reduce((sum, r) => sum + r.centersTotal, 0);
   const nationalProgressPct = totalCentersAll > 0 ? ((totalCentersIn / totalCentersAll) * 100).toFixed(1) : '0.0';
@@ -225,7 +233,7 @@ export default function DashboardPage() {
                     <div key={inc.id} className="p-2.5 rounded-lg bg-slate-50 border border-slate-100 flex items-start justify-between gap-2">
                       <div className="min-w-0">
                         <p className="text-[11px] font-bold text-slate-700 truncate">{inc.issue}</p>
-                        <p className="text-[9px] text-slate-400 mt-0.5 truncate">{inc.station} Â· {inc.time}</p>
+                        <p className="text-[9px] text-slate-400 mt-0.5 truncate">{inc.station} · {inc.time}</p>
                       </div>
                       <StatusBadge status={inc.status} />
                     </div>
@@ -278,7 +286,7 @@ export default function DashboardPage() {
               <Search size={11} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
               <input
                 value={search} onChange={e => setSearch(e.target.value)}
-                placeholder="Filter regionâ€¦"
+                placeholder="Filter region..."
                 className="pl-7 pr-3 py-1 bg-slate-50 border border-slate-200 rounded-lg text-[10px] text-slate-600 focus:outline-none"
               />
             </div>

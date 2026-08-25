@@ -17,6 +17,7 @@ export async function GET() {
         _count: {
           select: {
             candidates: true,
+            pinkSheets: true,
           }
         }
       },
@@ -37,6 +38,7 @@ export async function GET() {
         date: e.eventDate.toISOString().split('T')[0],
         status: statusStr,
         totalCenters: e.totalVotingCenters,
+        reportingCenters: e._count.pinkSheets || 0,
         totalCandidates: e._count.candidates,
         totalRegions: regionsCount,
         isActive: e.status === 'ACTIVE',

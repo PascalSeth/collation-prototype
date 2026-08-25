@@ -155,7 +155,7 @@ export async function POST(request: Request) {
     }
 
     const station = await prisma.pollingStation.findFirst({
-      where: { OR: [{ code: targetStationCode }, { name: targetStationCode }] }
+      where: { OR: [{ id: targetStationCode }, { code: targetStationCode }, { name: targetStationCode }] }
     });
 
     if (!station) {

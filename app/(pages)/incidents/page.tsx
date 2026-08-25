@@ -5,6 +5,7 @@ import {
   Filter, Search, Plus, RefreshCw, Loader2, X, MapPin, ShieldCheck,
   Eye, Check, Flame, History, User, MessageSquare, ArrowRight, CornerDownRight, FileText
 } from 'lucide-react';
+import { useEvent } from '../../../lib/EventContext';
 import { ROLE_LABELS, ROLE_BADGE_STYLES, isAgentOrObserver, isSupervisorOrAbove } from '../../../lib/rbac';
 
 interface AuditTrailItem {
@@ -45,6 +46,7 @@ interface IncidentItem {
 }
 
 export default function IncidentsPage() {
+  const { selectedEvent } = useEvent();
   const [incidents, setIncidents] = useState<IncidentItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -97,7 +99,8 @@ export default function IncidentsPage() {
   const fetchIncidents = async (isManual = false) => {
     if (isManual) setRefreshing(true);
     try {
-      const res = await fetch('/api/incidents');
+      const url = selectedEvent?.id ? `/api/incidents?eventId=${selectedEvent.id}` : '/api/incidents';
+      const res = await fetch(url);
       if (res.ok) {
         const data = await res.json();
         setIncidents(data || []);
@@ -131,7 +134,7 @@ export default function IncidentsPage() {
       window.removeEventListener('incident-updated', handleUpdate);
       window.removeEventListener('focus', handleUpdate);
     };
-  }, []);
+  }, [selectedEvent?.id]);
 
   const pendingCount = incidents.filter(i => i.status === 'PENDING').length;
   const investigatingCount = incidents.filter(i => i.status === 'INVESTIGATING' || i.status === 'UNDER_REVIEW' || i.status === 'BLOCKED').length;
@@ -216,6 +219,7 @@ export default function IncidentsPage() {
           ...form,
           stationCode: effectiveStationCode,
           reportedById: profile?.id,
+          eventId: selectedEvent?.id,
         })
       });
       if (res.ok) {

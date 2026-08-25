@@ -154,6 +154,12 @@ export async function GET(request: Request) {
     });
 
     const dbIncidents = await prisma.incident.findMany({
+      where: {
+        OR: [
+          { pinkSheet: { eventId: event.id } },
+          { pinkSheetId: null }
+        ]
+      },
       take: 6,
       orderBy: { createdAt: 'desc' },
       include: {

@@ -2,9 +2,23 @@ import { NextResponse } from 'next/server';
 import prisma from '../../../lib/prisma';
 import { getAuthenticatedUser, requireRoles } from '../../../lib/serverAuth';
 
-export async function GET() {
+export async function GET(request: Request) {
   try {
+    const { searchParams } = new URL(request.url);
+    const eventIdParam = searchParams.get('eventId');
+
+    let whereClause: any = {};
+    if (eventIdParam) {
+      whereClause = {
+        OR: [
+          { pinkSheet: { eventId: eventIdParam } },
+          { pinkSheetId: null }
+        ]
+      };
+    }
+
     const dbIncidents = await prisma.incident.findMany({
+      where: whereClause,
       include: {
         pollingStation: {
           include: {
@@ -97,7 +111,7 @@ export async function GET() {
 
 export async function POST(request: Request) {
   try {
-    const { stationCode, issue, severity, notes, reportedById } = await request.json();
+    const { stationCode, issue, severity, notes, reportedById, eventId } = await request.json();
 
     if (!issue) {
       return NextResponse.json({ error: 'Issue description is required' }, { status: 400 });
@@ -125,9 +139,18 @@ export async function POST(request: Request) {
       stationId = currentUser.assignedStationId;
     }
 
+    let pinkSheetId = null;
+    if (stationId && eventId) {
+      const existingSheet = await prisma.pinkSheet.findFirst({
+        where: { pollingStationId: stationId, eventId }
+      });
+      if (existingSheet) pinkSheetId = existingSheet.id;
+    }
+
     const newIncident = await prisma.incident.create({
       data: {
         pollingStationId: stationId,
+        pinkSheetId,
         reportedById: reporterId,
         issue,
         severity: severity || 'WARNING',

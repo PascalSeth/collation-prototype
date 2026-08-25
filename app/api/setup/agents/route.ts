@@ -24,8 +24,11 @@ function generateEventPin(): string {
   return Math.floor(100000 + Math.random() * 900000).toString();
 }
 
-export async function GET() {
+export async function GET(request: Request) {
   try {
+    const { searchParams } = new URL(request.url);
+    const eventId = searchParams.get('eventId');
+
     const agents = await prisma.user.findMany({
       where: {
         role: {
@@ -36,6 +39,12 @@ export async function GET() {
         assignedRegion: true,
         assignedConstituency: true,
         assignedStation: true,
+        pinkSheetsSubmitted: eventId ? {
+          where: { eventId },
+          select: { id: true }
+        } : {
+          select: { id: true }
+        },
         _count: {
           select: {
             pinkSheetsSubmitted: true
@@ -57,7 +66,7 @@ export async function GET() {
       centerCode: a.assignedStation?.code || '',
       status: a.status || 'Active',
       pin: a.eventPin || '123456',
-      submissionsCount: a._count.pinkSheetsSubmitted,
+      submissionsCount: a.pinkSheetsSubmitted.length,
       lastActive: a.lastActiveAt ? a.lastActiveAt.toISOString().split('T')[1].slice(0, 5) : 'Never'
     }));
 

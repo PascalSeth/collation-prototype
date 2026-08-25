@@ -59,7 +59,8 @@ function Topbar({ setIsMobileOpen }: TopbarProps) {
 
   const fetchLiveIncidents = async () => {
     try {
-      const res = await fetch('/api/incidents');
+      const url = selectedEvent?.id ? `/api/incidents?eventId=${selectedEvent.id}` : '/api/incidents';
+      const res = await fetch(url);
       if (res.ok) {
         const data = await res.json();
         setLiveIncidents(data || []);
@@ -85,7 +86,7 @@ function Topbar({ setIsMobileOpen }: TopbarProps) {
       window.removeEventListener('incident-updated', handleUpdate);
       window.removeEventListener('focus', handleUpdate);
     };
-  }, []);
+  }, [selectedEvent?.id]);
 
   const handleSignOut = async () => {
     try {

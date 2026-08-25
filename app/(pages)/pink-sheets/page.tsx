@@ -67,6 +67,12 @@ export default function PinkSheetsPage() {
     registeredVoters?: number;
   } | null>(null);
 
+  // Polling Centers list for selection
+  const [allStations, setAllStations] = useState<any[]>([]);
+  const [selectedStation, setSelectedStation] = useState<any | null>(null);
+  const [stationSearch, setStationSearch] = useState<string>('');
+  const [isStationDropdownOpen, setIsStationDropdownOpen] = useState<boolean>(false);
+
   // New submission / Revision modal
   const [showSubmitModal, setShowSubmitModal] = useState(false);
   const [isRevisionMode, setIsRevisionMode] = useState(false);
@@ -114,6 +120,12 @@ export default function PinkSheetsPage() {
         const profData = await profRes.json();
         setUserProfile(profData);
       }
+      const stUrl = selectedEvent?.id ? `/api/setup/centers?eventId=${selectedEvent.id}` : '/api/setup/centers';
+      const stRes = await fetch(stUrl);
+      if (stRes.ok) {
+        const stData = await stRes.json();
+        setAllStations(stData || []);
+      }
     } catch (err) {
       console.error(err);
     }
@@ -147,6 +159,36 @@ export default function PinkSheetsPage() {
     return matchQ && matchStatus;
   });
 
+  const filteredStations = allStations.filter(s => {
+    const q = stationSearch.toLowerCase();
+    return s.name.toLowerCase().includes(q) ||
+      s.code.toLowerCase().includes(q) ||
+      (s.constituencyName && s.constituencyName.toLowerCase().includes(q)) ||
+      (s.regionName && s.regionName.toLowerCase().includes(q));
+  });
+
+  function selectStation(st: any) {
+    setSelectedStation(st);
+    setSelectedStationCode(st.code);
+    setIsStationDropdownOpen(false);
+    setStationSearch('');
+    setErrorMsg('');
+
+    // Detect if Pink Sheet already exists for this station code
+    const existing = pinkSheets.find(p => p.stationCode === st.code);
+    if (existing) {
+      setIsRevisionMode(true);
+      setCandidateVotes(existing.votes || {});
+      setRejectedVotes(existing.rejected || 0);
+      setRevisionReason('');
+    } else {
+      setIsRevisionMode(false);
+      setCandidateVotes({});
+      setRejectedVotes(0);
+      setRevisionReason('');
+    }
+  }
+
   // Overview Counts
   const totalCount = pinkSheets.length;
   const verifiedCount = pinkSheets.filter(p => p.status === 'VERIFIED').length;
@@ -159,20 +201,42 @@ export default function PinkSheetsPage() {
     setRevisionReason('');
     setSelectedFile(null);
     setUploadedImageUrl('');
+    setIsStationDropdownOpen(false);
+    setStationSearch('');
 
-    const targetCode = userProfile?.assignedStationCode || 'C120401';
-    setSelectedStationCode(targetCode);
+    if (userProfile?.assignedStationCode) {
+      const targetCode = userProfile.assignedStationCode;
+      setSelectedStationCode(targetCode);
+      const matched = allStations.find(s => s.code === targetCode) || {
+        code: targetCode,
+        name: userProfile.assignedStationName || 'Assigned Polling Station',
+        constituencyName: userProfile.assignedConstituencyName || '',
+        regionName: userProfile.assignedRegionName || '',
+        registeredVoters: userProfile.registeredVoters || 0
+      };
+      setSelectedStation(matched);
 
-    // Detect if Pink Sheet already exists for this station code
-    const existing = pinkSheets.find(p => p.stationCode === targetCode);
-    if (existing) {
-      setIsRevisionMode(true);
-      setCandidateVotes(existing.votes || {});
-      setRejectedVotes(existing.rejected || 0);
+      const existing = pinkSheets.find(p => p.stationCode === targetCode);
+      if (existing) {
+        setIsRevisionMode(true);
+        setCandidateVotes(existing.votes || {});
+        setRejectedVotes(existing.rejected || 0);
+      } else {
+        setIsRevisionMode(false);
+        setCandidateVotes({});
+        setRejectedVotes(0);
+      }
     } else {
-      setIsRevisionMode(false);
-      setCandidateVotes({});
-      setRejectedVotes(0);
+      // Super Admin or Supervisor without assigned station
+      if (allStations.length > 0) {
+        selectStation(allStations[0]);
+      } else {
+        setSelectedStation(null);
+        setSelectedStationCode('');
+        setIsRevisionMode(false);
+        setCandidateVotes({});
+        setRejectedVotes(0);
+      }
     }
 
     setShowSubmitModal(true);
@@ -221,9 +285,16 @@ export default function PinkSheetsPage() {
   }
 
   async function handleSubmitNew() {
-    const effectiveStationCode = userProfile?.assignedStationCode || selectedStationCode || 'C120401';
+    const effectiveStationCode = selectedStationCode || userProfile?.assignedStationCode || '';
 
-    if (!agentPin || agentPin.length < 6) {
+    if (!effectiveStationCode) {
+      setErrorMsg('Please select a polling station.');
+      return;
+    }
+
+    const isSuperOrAdmin = isSupervisorOrAbove(userProfile?.role);
+
+    if (!isSuperOrAdmin && (!agentPin || agentPin.length < 6)) {
       setErrorMsg('Please enter your 6-digit Event Security PIN');
       return;
     }
@@ -273,7 +344,7 @@ export default function PinkSheetsPage() {
           rejectedVotes: rejectedVotes || 0,
           validVotes: calculatedValidVotes,
           votes: candidateVotes,
-          agentPin,
+          agentPin: isSuperOrAdmin ? (agentPin || 'ADMIN_DIRECT_AUTH') : agentPin,
           revisionReason: isRevisionMode ? revisionReason.trim() : undefined,
           imageUrls: finalImageUrl ? [finalImageUrl] : [],
         })
@@ -958,42 +1029,131 @@ export default function PinkSheetsPage() {
                 )}
               </div>
 
-              {/* Center Allocation / Code */}
+              {/* Center Allocation / Searchable Selector */}
               {userProfile?.assignedStationCode ? (
                 <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl space-y-1">
                   <span className="text-[9px] font-extrabold text-slate-400 uppercase tracking-wider block">Assigned Polling Station</span>
-                  <p className="font-extrabold text-slate-800 text-xs">{userProfile.assignedStationName || 'Station Center'}</p>
+                  <p className="font-extrabold text-slate-800 text-xs">{userProfile.assignedStationName || 'Station Center'} ({userProfile.assignedStationCode})</p>
                   <p className="text-[10px] text-slate-500 font-medium">
                     Constituency: <strong>{userProfile.assignedConstituencyName || 'N/A'}</strong> · Region: <strong>{userProfile.assignedRegionName || 'N/A'}</strong>
                   </p>
                 </div>
               ) : (
-                <div>
-                  <label className="block text-[10px] font-extrabold text-slate-600 uppercase tracking-wider mb-1">
-                    Polling Station Code *
+                <div className="space-y-2">
+                  <label className="block text-[10px] font-extrabold text-slate-600 uppercase tracking-wider">
+                    Select Target Polling Station *
                   </label>
-                  <input
-                    type="text"
-                    value={selectedStationCode}
-                    onChange={e => setSelectedStationCode(e.target.value)}
-                    placeholder="Enter station code (e.g. C120401)..."
-                    className="w-full p-2 bg-white border border-slate-200 rounded-lg text-xs font-mono font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-slate-900/20"
-                  />
+
+                  {/* Selected Station Display Box */}
+                  {selectedStation ? (
+                    <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl flex items-center justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1.5">
+                          <span className="font-mono text-[9px] font-black bg-slate-900 text-white px-1.5 py-0.2 rounded">
+                            {selectedStation.code}
+                          </span>
+                          <p className="text-xs font-black text-slate-800 truncate">{selectedStation.name}</p>
+                        </div>
+                        <p className="text-[10px] text-slate-500 mt-0.5">
+                          {selectedStation.constituencyName} · {selectedStation.regionName} · Registered Voters: <strong>{selectedStation.registeredVoters?.toLocaleString() || 0}</strong>
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setIsStationDropdownOpen(!isStationDropdownOpen)}
+                        className="px-2.5 py-1 text-[10px] font-extrabold bg-white border border-slate-300 text-slate-700 hover:bg-slate-100 rounded-lg transition-colors cursor-pointer shrink-0"
+                      >
+                        {isStationDropdownOpen ? 'Close' : 'Change Center'}
+                      </button>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => setIsStationDropdownOpen(true)}
+                      className="w-full p-2.5 bg-slate-50 hover:bg-slate-100 border border-dashed border-slate-300 rounded-xl text-xs font-bold text-slate-600 text-left cursor-pointer transition-colors flex items-center justify-between"
+                    >
+                      <span>Click to choose a polling station...</span>
+                      <ChevronRight size={14} className="text-slate-400" />
+                    </button>
+                  )}
+
+                  {/* Dropdown Combobox Search & List */}
+                  {isStationDropdownOpen && (
+                    <div className="bg-white border border-slate-200 rounded-xl shadow-lg p-2 space-y-2 max-h-56 overflow-hidden flex flex-col animate-in fade-in">
+                      <div className="relative">
+                        <Search size={12} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
+                        <input
+                          type="text"
+                          value={stationSearch}
+                          onChange={e => setStationSearch(e.target.value)}
+                          placeholder="Search center name, code, constituency, region..."
+                          className="w-full pl-7 pr-3 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-[11px] text-slate-800 focus:outline-none focus:ring-2 focus:ring-slate-900/20"
+                          autoFocus
+                        />
+                      </div>
+                      <div className="overflow-y-auto space-y-1 max-h-40 divide-y divide-slate-100">
+                        {filteredStations.length > 0 ? (
+                          filteredStations.map(st => {
+                            const isSelected = selectedStation?.code === st.code;
+                            const hasReturn = pinkSheets.some(p => p.stationCode === st.code);
+                            return (
+                              <button
+                                key={st.id || st.code}
+                                type="button"
+                                onClick={() => selectStation(st)}
+                                className={`w-full text-left p-2 rounded-lg transition-all flex items-center justify-between gap-2 cursor-pointer border-0 ${
+                                  isSelected ? 'bg-emerald-50 text-emerald-900' : 'bg-transparent text-slate-700 hover:bg-slate-50'
+                                }`}
+                              >
+                                <div className="min-w-0">
+                                  <div className="flex items-center gap-1.5">
+                                    <span className="font-mono text-[9px] font-bold text-slate-500 bg-slate-100 px-1.5 py-0.2 rounded">
+                                      {st.code}
+                                    </span>
+                                    <p className="text-xs font-bold truncate text-slate-800">{st.name}</p>
+                                  </div>
+                                  <p className="text-[10px] text-slate-400 mt-0.5">
+                                    {st.constituencyName} · {st.regionName} · Voters: {st.registeredVoters?.toLocaleString() || 0}
+                                  </p>
+                                </div>
+                                <div className="shrink-0 flex items-center gap-1">
+                                  {hasReturn && (
+                                    <span className="text-[8px] font-extrabold px-1.5 py-0.2 rounded bg-amber-100 text-amber-800 border border-amber-200">
+                                      Has Return
+                                    </span>
+                                  )}
+                                  {isSelected && <Check size={14} className="text-emerald-600" />}
+                                </div>
+                              </button>
+                            );
+                          })
+                        ) : (
+                          <p className="text-center py-4 text-slate-400 text-[10px] italic">No matching polling stations found.</p>
+                        )}
+                      </div>
+                    </div>
+                  )}
                 </div>
               )}
 
               {/* Over-Voting Warning Banner */}
-              {(userProfile?.registeredVoters || 0) > 0 && calculatedTotalVotesCast > (userProfile?.registeredVoters || 0) && (
-                <div className="p-3 bg-amber-50 border border-amber-200 text-amber-900 text-[11px] font-bold rounded-xl flex items-start gap-2 animate-in fade-in">
-                  <AlertTriangle size={15} className="shrink-0 text-amber-600 mt-0.5" />
-                  <div>
-                    <p className="font-extrabold text-amber-950">Center Parameter Integrity Warning</p>
-                    <p className="text-[10px] text-amber-800 mt-0.5 leading-snug">
-                      Total votes cast (<strong>{calculatedTotalVotesCast.toLocaleString()}</strong>) exceeds registered voters limit (<strong>{userProfile?.registeredVoters?.toLocaleString()}</strong>) for this station. An over-voting incident will be logged automatically.
-                    </p>
-                  </div>
-                </div>
-              )}
+              {(() => {
+                const effectiveRegisteredVoters = selectedStation?.registeredVoters || userProfile?.registeredVoters || 0;
+                if (effectiveRegisteredVoters > 0 && calculatedTotalVotesCast > effectiveRegisteredVoters) {
+                  return (
+                    <div className="p-3 bg-amber-50 border border-amber-200 text-amber-900 text-[11px] font-bold rounded-xl flex items-start gap-2 animate-in fade-in">
+                      <AlertTriangle size={15} className="shrink-0 text-amber-600 mt-0.5" />
+                      <div>
+                        <p className="font-extrabold text-amber-950">Center Parameter Integrity Warning</p>
+                        <p className="text-[10px] text-amber-800 mt-0.5 leading-snug">
+                          Total votes cast (<strong>{calculatedTotalVotesCast.toLocaleString()}</strong>) exceeds registered voters limit (<strong>{effectiveRegisteredVoters.toLocaleString()}</strong>) for {selectedStation?.name || 'this station'}. An over-voting incident will be flagged automatically.
+                        </p>
+                      </div>
+                    </div>
+                  );
+                }
+                return null;
+              })()}
 
               {/* Contesting Candidates Votes Section */}
               <div>
@@ -1091,34 +1251,49 @@ export default function PinkSheetsPage() {
                 )}
               </div>
 
-              {/* Agent PIN Security Verification */}
-              <div className="bg-emerald-50/70 border border-emerald-200 p-3 rounded-xl space-y-1.5">
-                <label className="block text-[10px] font-extrabold text-emerald-900 uppercase tracking-wider flex items-center gap-1">
-                  <Key size={11} className="text-emerald-700" />
-                  Agent 6-Digit Event Security PIN Authorization *
-                </label>
-                <input
-                  type="password"
-                  maxLength={6}
-                  value={agentPin}
-                  onChange={e => setAgentPin(e.target.value)}
-                  placeholder="000000"
-                  className="w-full px-3 py-2 bg-white border border-emerald-300 rounded-xl text-center font-mono font-black tracking-widest text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-600/30"
-                  required
-                />
-              </div>
+              {/* Security Authorization: Super Admin Bypass vs Agent PIN */}
+              {isSupervisor ? (
+                <div className="bg-emerald-50/80 border border-emerald-300 p-3 rounded-xl flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <ShieldCheck size={16} className="text-emerald-600 shrink-0" />
+                    <div>
+                      <p className="text-xs font-black text-emerald-950">Administrative Direct Authorization</p>
+                      <p className="text-[10px] text-emerald-800 font-medium">Authorized as {ROLE_LABELS[userProfile?.role || ''] || userProfile?.role} — Field Agent PIN requirement bypassed.</p>
+                    </div>
+                  </div>
+                  <span className="text-[9px] font-black uppercase bg-emerald-200 text-emerald-900 px-2 py-0.5 rounded shrink-0">
+                    Super Admin Bypass
+                  </span>
+                </div>
+              ) : (
+                <div className="bg-emerald-50/70 border border-emerald-200 p-3 rounded-xl space-y-1.5">
+                  <label className="block text-[10px] font-extrabold text-emerald-900 uppercase tracking-wider flex items-center gap-1">
+                    <Key size={11} className="text-emerald-700" />
+                    Agent 6-Digit Event Security PIN Authorization *
+                  </label>
+                  <input
+                    type="password"
+                    maxLength={6}
+                    value={agentPin}
+                    onChange={e => setAgentPin(e.target.value)}
+                    placeholder="000000"
+                    className="w-full px-3 py-2 bg-white border border-emerald-300 rounded-xl text-center font-mono font-black tracking-widest text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-600/30"
+                    required
+                  />
+                </div>
+              )}
             </div>
 
             <div className="flex gap-2 p-4 border-t border-slate-100 bg-slate-50/50">
               <button onClick={() => setShowSubmitModal(false)} className="flex-1 py-2 bg-slate-100 text-slate-600 font-bold text-[11px] rounded-lg border-0 cursor-pointer">Cancel</button>
               <button
                 onClick={handleSubmitNew}
-                disabled={submitting || uploadingImage || agentPin.length < 6 || (isRevisionMode && !revisionReason.trim())}
+                disabled={submitting || uploadingImage || !selectedStationCode || (!isSupervisor && agentPin.length < 6) || (isRevisionMode && !revisionReason.trim())}
                 className="flex-[2] py-2 bg-slate-900 text-white font-extrabold text-[11px] rounded-lg disabled:opacity-40 hover:bg-slate-800 transition-colors border-0 cursor-pointer flex items-center justify-center gap-1.5"
               >
                 {submitting ? (
                   <>
-                    <Loader2 size={12} className="animate-spin" /> {isRevisionMode ? 'Updating Result & Audit Log...' : 'Verifying PIN & Saving...'}
+                    <Loader2 size={12} className="animate-spin" /> {isRevisionMode ? 'Updating Result & Audit Log...' : 'Verifying & Saving Statement...'}
                   </>
                 ) : (
                   isRevisionMode ? 'Authorize Result Revision' : 'Authorize & Submit Statement'

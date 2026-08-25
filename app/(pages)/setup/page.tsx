@@ -12,7 +12,7 @@ import Link from 'next/link';
 import { canAccessSetup, canAccessSetupTab, isSuperAdmin, isAdminOrAbove, ROLE_LABELS } from '../../../lib/rbac';
 import CandidateAvatar from '../../../components/CandidateAvatar';
 
-// â”€â”€â”€ Types â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+// Types
 type SetupTab = 'events' | 'eventTypes' | 'candidates' | 'agents' | 'regions' | 'users' | 'system';
 type EventStatus = 'Active' | 'Upcoming' | 'Completed' | 'Archived';
 type AgentRole = 'Observer' | 'Collation Agent' | 'Regional Coord.' | 'Super Admin';
@@ -124,35 +124,35 @@ interface SystemUser {
   twoFA: boolean;
 }
 
-// â”€â”€â”€ Helpers â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+// Helpers
 const eventStatusStyle: Record<EventStatus, string> = {
-  Active:    'bg-emerald-50 text-emerald-700 border-emerald-200',
-  Upcoming:  'bg-blue-50 text-blue-600 border-blue-200',
+  Active: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+  Upcoming: 'bg-blue-50 text-blue-600 border-blue-200',
   Completed: 'bg-slate-100 text-slate-500 border-slate-200',
-  Archived:  'bg-slate-50 text-slate-400 border-slate-100',
+  Archived: 'bg-slate-50 text-slate-400 border-slate-100',
 };
 
 const userStatusStyle: Record<UserStatus, string> = {
-  Active:    'bg-emerald-50 text-emerald-700 border-emerald-200',
+  Active: 'bg-emerald-50 text-emerald-700 border-emerald-200',
   Suspended: 'bg-red-50 text-red-600 border-red-200',
-  Pending:   'bg-amber-50 text-amber-600 border-amber-200',
+  Pending: 'bg-amber-50 text-amber-600 border-amber-200',
 };
 
 const roleStyle: Record<string, string> = {
-  'Super Admin':     'bg-purple-50 text-purple-700 border-purple-200',
-  'HQ Admin':        'bg-indigo-50 text-indigo-700 border-indigo-200',
+  'Super Admin': 'bg-purple-50 text-purple-700 border-purple-200',
+  'HQ Admin': 'bg-indigo-50 text-indigo-700 border-indigo-200',
   'Regional Coord.': 'bg-blue-50 text-blue-700 border-blue-200',
   'Collation Agent': 'bg-amber-50 text-amber-700 border-amber-200',
-  'Observer':        'bg-slate-50 text-slate-600 border-slate-200',
+  'Observer': 'bg-slate-50 text-slate-600 border-slate-200',
 };
 
 const PREMIUM_BADGE_STYLES = [
   { name: 'Emerald', value: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
-  { name: 'Blue',    value: 'bg-blue-50 text-blue-700 border-blue-200' },
-  { name: 'Indigo',  value: 'bg-indigo-50 text-indigo-700 border-indigo-200' },
-  { name: 'Purple',  value: 'bg-purple-50 text-purple-700 border-purple-200' },
-  { name: 'Amber',   value: 'bg-amber-50 text-amber-700 border-amber-200' },
-  { name: 'Slate',   value: 'bg-slate-50 text-slate-700 border-slate-200' },
+  { name: 'Blue', value: 'bg-blue-50 text-blue-700 border-blue-200' },
+  { name: 'Indigo', value: 'bg-indigo-50 text-indigo-700 border-indigo-200' },
+  { name: 'Purple', value: 'bg-purple-50 text-purple-700 border-purple-200' },
+  { name: 'Amber', value: 'bg-amber-50 text-amber-700 border-amber-200' },
+  { name: 'Slate', value: 'bg-slate-50 text-slate-700 border-slate-200' },
 ];
 
 function TabBtn({ active, onClick, icon: Icon, label, count }: {
@@ -162,11 +162,10 @@ function TabBtn({ active, onClick, icon: Icon, label, count }: {
   return (
     <button
       onClick={onClick}
-      className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-[12px] font-bold transition-all whitespace-nowrap border-0 cursor-pointer ${
-        active
-          ? 'bg-slate-900 text-white shadow-lg'
-          : 'text-slate-500 hover:text-slate-700 hover:bg-slate-100 bg-transparent'
-      }`}
+      className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-[12px] font-bold transition-all whitespace-nowrap border-0 cursor-pointer ${active
+        ? 'bg-slate-900 text-white shadow-lg'
+        : 'text-slate-500 hover:text-slate-700 hover:bg-slate-100 bg-transparent'
+        }`}
     >
       <Icon size={14} />
       {label}
@@ -243,7 +242,7 @@ function FormField({ label, children, required }: { label: string; children: Rea
 const inputCls = "w-full px-3 py-2 border border-slate-200 rounded-lg text-[12px] text-slate-700 focus:outline-none focus:ring-2 focus:ring-slate-900/20 bg-white";
 const selectCls = "w-full px-3 py-2 border border-slate-200 rounded-lg text-[12px] text-slate-700 focus:outline-none focus:ring-2 focus:ring-slate-900/20 bg-white cursor-pointer";
 
-// â”€â”€â”€ Searchable Autocomplete Combobox Component â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+// Searchable Autocomplete Combobox Component
 function SearchableCombobox({
   label,
   value,
@@ -324,9 +323,8 @@ function SearchableCombobox({
                   setQuery(opt.label);
                   setIsOpen(false);
                 }}
-                className={`px-3 py-2 hover:bg-indigo-50/80 cursor-pointer flex items-center justify-between text-[11px] transition-colors ${
-                  value === opt.value || query === opt.label ? 'bg-indigo-50/60 text-indigo-700 font-extrabold' : 'text-slate-700 font-medium'
-                }`}
+                className={`px-3 py-2 hover:bg-indigo-50/80 cursor-pointer flex items-center justify-between text-[11px] transition-colors ${value === opt.value || query === opt.label ? 'bg-indigo-50/60 text-indigo-700 font-extrabold' : 'text-slate-700 font-medium'
+                  }`}
               >
                 <span className="truncate">{opt.label}</span>
                 {opt.sub && <span className="text-[9px] text-slate-400 font-mono ml-2 shrink-0">{opt.sub}</span>}
@@ -343,27 +341,27 @@ function SearchableCombobox({
   );
 }
 
-// â”€â”€â”€ Tab: Events â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+// Tab: Events
 function EventsTab({ onDataChange }: { onDataChange: () => void }) {
   const [events, setEvents] = useState<ElectionEvent[]>([]);
   const [eventTypes, setEventTypes] = useState<{ id: string; name: string }[]>([]);
   const [globalCandidates, setGlobalCandidates] = useState<CandidateData[]>([]);
-  
+
   const [search, setSearch] = useState('');
   const [showModal, setShowModal] = useState(false);
   const [editing, setEditing] = useState<ElectionEvent | null>(null);
-  
-  const [form, setForm] = useState({ 
-    name: '', 
-    type: '', 
-    date: '', 
+
+  const [form, setForm] = useState({
+    name: '',
+    type: '',
+    date: '',
     status: 'Upcoming' as EventStatus,
     scope: '',
     totalVotingCenters: '0',
     registeredMembers: '0',
     description: ''
   });
-  
+
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
 
@@ -379,7 +377,7 @@ function EventsTab({ onDataChange }: { onDataChange: () => void }) {
         const data = await res.json();
         setEvents(data);
       }
-      
+
       const typeRes = await fetch('/api/setup/event-types');
       if (typeRes.ok) {
         const typeData = await typeRes.json();
@@ -410,36 +408,36 @@ function EventsTab({ onDataChange }: { onDataChange: () => void }) {
     e.type.toLowerCase().includes(search.toLowerCase())
   );
 
-  function openAdd() { 
-    setEditing(null); 
-    setForm({ 
-      name: '', 
-      type: eventTypes.length > 0 ? eventTypes[0].name : '', 
-      date: '', 
+  function openAdd() {
+    setEditing(null);
+    setForm({
+      name: '',
+      type: eventTypes.length > 0 ? eventTypes[0].name : '',
+      date: '',
       status: 'Upcoming',
       scope: 'NATIONAL',
       totalVotingCenters: '0',
       registeredMembers: '0',
       description: ''
-    }); 
-    setShowModal(true); 
+    });
+    setShowModal(true);
   }
-  
-  function openEdit(e: ElectionEvent) { 
-    setEditing(e); 
-    setForm({ 
-      name: e.name, 
-      type: e.type, 
-      date: e.date, 
+
+  function openEdit(e: ElectionEvent) {
+    setEditing(e);
+    setForm({
+      name: e.name,
+      type: e.type,
+      date: e.date,
       status: e.status,
       scope: e.scope || '',
       totalVotingCenters: String(e.totalCenters || 0),
       registeredMembers: String(e.registeredMembers || 0),
       description: e.description || ''
-    }); 
-    setShowModal(true); 
+    });
+    setShowModal(true);
   }
-  
+
   async function handleSave() {
     setSaving(true);
     try {
@@ -595,7 +593,7 @@ function EventsTab({ onDataChange }: { onDataChange: () => void }) {
       )}
 
       {showCandidatesModal && managingEvent && (
-        <Modal title={`Manage Candidates â€” ${managingEvent.name}`} onClose={() => setShowCandidatesModal(false)}>
+        <Modal title={`Manage Candidates — ${managingEvent.name}`} onClose={() => setShowCandidatesModal(false)}>
           <div className="space-y-4 max-h-[60vh] overflow-y-auto pr-1">
             <div>
               <p className="text-[10px] font-extrabold text-slate-400 uppercase tracking-widest mb-2">Contesting Candidates</p>
@@ -610,7 +608,7 @@ function EventsTab({ onDataChange }: { onDataChange: () => void }) {
                             <img src={cand.photoUrl} alt={cand.name} className="w-6 h-6 rounded-full object-cover border border-slate-200" />
                           ) : (
                             <span className="w-6 h-6 rounded-full flex items-center justify-center text-white font-bold text-[9px]" style={{ backgroundColor: cand?.colorHex || '#94a3b8' }}>
-                              {cand?.shortName.slice(0,2).toUpperCase() || 'C'}
+                              {cand?.shortName.slice(0, 2).toUpperCase() || 'C'}
                             </span>
                           )}
                           <div>
@@ -696,11 +694,11 @@ function EventsTab({ onDataChange }: { onDataChange: () => void }) {
 
       <SectionHeader
         title="Election Events"
-        subtitle={`${events.length} events configured Â· ${events.filter(e => e.isActive).length} active`}
+        subtitle={`${events.length} events configured · ${events.filter(e => e.isActive).length} active`}
         onAdd={openAdd}
         addLabel="New Event"
       />
-      <SearchBar value={search} onChange={setSearch} placeholder="Search eventsâ€¦" />
+      <SearchBar value={search} onChange={setSearch} placeholder="Search events..." />
 
       {loading ? (
         <div className="flex justify-center items-center py-10 text-slate-400 text-xs gap-2">
@@ -721,8 +719,8 @@ function EventsTab({ onDataChange }: { onDataChange: () => void }) {
                     )}
                     <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded border ${eventStatusStyle[ev.status]}`}>{ev.status}</span>
                   </div>
-                  <p className="text-[10px] text-slate-400 mt-0.5">{ev.type} Â· {ev.date}</p>
-                  
+                  <p className="text-[10px] text-slate-400 mt-0.5">{ev.type} · {ev.date}</p>
+
                   {ev.candidates && ev.candidates.length > 0 && (
                     <div className="flex items-center gap-1.5 mt-2 flex-wrap">
                       <span className="text-[9px] font-extrabold text-slate-400 uppercase tracking-wide">Candidates:</span>
@@ -755,9 +753,8 @@ function EventsTab({ onDataChange }: { onDataChange: () => void }) {
                   <button
                     onClick={() => toggleActive(ev.id)}
                     title={ev.isActive ? 'Deactivate' : 'Set as Active'}
-                    className={`p-1.5 rounded-lg border text-[10px] font-bold transition-all cursor-pointer ${
-                      ev.isActive ? 'bg-emerald-50 border-emerald-200 text-emerald-700 hover:bg-emerald-100' : 'bg-slate-50 border-slate-200 text-slate-500 hover:bg-emerald-50 hover:text-emerald-700 hover:border-emerald-200'
-                    }`}
+                    className={`p-1.5 rounded-lg border text-[10px] font-bold transition-all cursor-pointer ${ev.isActive ? 'bg-emerald-50 border-emerald-200 text-emerald-700 hover:bg-emerald-100' : 'bg-slate-50 border-slate-200 text-slate-500 hover:bg-emerald-50 hover:text-emerald-700 hover:border-emerald-200'
+                      }`}
                   >
                     {ev.isActive ? <ToggleRight size={16} /> : <ToggleLeft size={16} />}
                   </button>
@@ -780,7 +777,7 @@ function EventsTab({ onDataChange }: { onDataChange: () => void }) {
   );
 }
 
-// â”€â”€â”€ Tab: Event Types â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+// Tab: Event Types
 function EventTypesTab({ onDataChange }: { onDataChange: () => void }) {
   const [types, setTypes] = useState<EventTypeData[]>([]);
   const [search, setSearch] = useState('');
@@ -979,7 +976,7 @@ function EventTypesTab({ onDataChange }: { onDataChange: () => void }) {
   );
 }
 
-// â”€â”€â”€ Tab: Candidates â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+// Tab: Candidates
 function CandidatesTab({ onDataChange }: { onDataChange: () => void }) {
   const [candidates, setCandidates] = useState<CandidateData[]>([]);
   const [events, setEvents] = useState<{ id: string; name: string }[]>([]);
@@ -987,7 +984,7 @@ function CandidatesTab({ onDataChange }: { onDataChange: () => void }) {
   const [showModal, setShowModal] = useState(false);
   const [editing, setEditing] = useState<CandidateData | null>(null);
   const [form, setForm] = useState({ name: '', shortName: '', code: '', currentRole: '', colorHex: '#10b981', photoUrl: '' });
-  
+
   // Deferred file upload state (0 network requests on file select!)
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string>('');
@@ -1090,10 +1087,10 @@ function CandidatesTab({ onDataChange }: { onDataChange: () => void }) {
       }
 
       const method = editing ? 'PUT' : 'POST';
-      const body = editing 
-        ? { id: editing.id, ...form, photoUrl: finalPhotoUrl, eventLinks } 
+      const body = editing
+        ? { id: editing.id, ...form, photoUrl: finalPhotoUrl, eventLinks }
         : { ...form, photoUrl: finalPhotoUrl, eventLinks };
-        
+
       const res = await fetch('/api/setup/candidates', {
         method,
         headers: { 'Content-Type': 'application/json' },
@@ -1138,7 +1135,7 @@ function CandidatesTab({ onDataChange }: { onDataChange: () => void }) {
   return (
     <div>
       {showModal && (
-        <Modal title={editing ? `Edit Candidate â€” ${editing.name}` : 'Create Candidate Record'} onClose={() => setShowModal(false)}>
+        <Modal title={editing ? `Edit Candidate — ${editing.name}` : 'Create Candidate Record'} onClose={() => setShowModal(false)}>
           <div className="space-y-3.5 max-h-[65vh] overflow-y-auto pr-1">
             {errorMsg && (
               <div className="p-3 bg-red-50 border border-red-200 text-red-600 rounded-lg text-[11px] font-bold flex items-center gap-1.5">
@@ -1321,7 +1318,7 @@ function CandidatesTab({ onDataChange }: { onDataChange: () => void }) {
   );
 }
 
-// â”€â”€â”€ Tab: Agents (Fast Type-To-Filter Autocomplete Combobox UI) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+// Tab: Agents (Fast Type-To-Filter Autocomplete Combobox UI)
 function AgentsTab({ onDataChange }: { onDataChange: () => void }) {
   const [agents, setAgents] = useState<Agent[]>([]);
   const [dbRegions, setDbRegions] = useState<Region[]>([]);
@@ -1332,7 +1329,7 @@ function AgentsTab({ onDataChange }: { onDataChange: () => void }) {
   const [roleFilter, setRoleFilter] = useState('All');
   const [showModal, setShowModal] = useState(false);
   const [editing, setEditing] = useState<Agent | null>(null);
-  
+
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [sendingEmailId, setSendingEmailId] = useState<string | null>(null);
 
@@ -1346,13 +1343,13 @@ function AgentsTab({ onDataChange }: { onDataChange: () => void }) {
     centerCode: '',
     resetCredentials: false
   });
-  
+
   const [loading, setLoading] = useState(true);
   const [loadingCenters, setLoadingCenters] = useState(false);
   const [saving, setSaving] = useState(false);
 
   const roles = ['All', 'Super Admin', 'Regional Coord.', 'Collation Agent', 'Observer'];
-  
+
   const fetchAgentsAndRegions = async () => {
     try {
       const res = await fetch('/api/setup/agents');
@@ -1377,8 +1374,8 @@ function AgentsTab({ onDataChange }: { onDataChange: () => void }) {
       setAvailableConstituencies([]);
       return;
     }
-    const selectedReg = dbRegions.find(r => 
-      r.name.toLowerCase() === form.region.toLowerCase() || 
+    const selectedReg = dbRegions.find(r =>
+      r.name.toLowerCase() === form.region.toLowerCase() ||
       (r.code && r.code.toLowerCase() === form.region.toLowerCase())
     );
     setAvailableConstituencies(selectedReg?.constituenciesList || []);
@@ -1391,7 +1388,7 @@ function AgentsTab({ onDataChange }: { onDataChange: () => void }) {
       return;
     }
 
-    const selectedCon = availableConstituencies.find(c => 
+    const selectedCon = availableConstituencies.find(c =>
       c.name.toLowerCase() === form.constituency.toLowerCase() ||
       c.code.toLowerCase() === form.constituency.toLowerCase()
     );
@@ -1464,7 +1461,7 @@ function AgentsTab({ onDataChange }: { onDataChange: () => void }) {
       setSendingEmailId(null);
     }
   }
-  
+
   async function handleSave() {
     setSaving(true);
     try {
@@ -1525,25 +1522,25 @@ function AgentsTab({ onDataChange }: { onDataChange: () => void }) {
   const regionOptions = dbRegions.map(r => ({
     label: r.name,
     value: r.name,
-    sub: `${r.code || 'REG'} Â· ${r.constituencies} Cons`
+    sub: `${r.code || 'REG'} · ${r.constituencies} Cons`
   }));
 
   const constituencyOptions = availableConstituencies.map(c => ({
     label: c.name,
     value: c.name,
-    sub: `${c.code} Â· ${c.centersCount || 0} Centers`
+    sub: `${c.code} · ${c.centersCount || 0} Centers`
   }));
 
   const centerOptions = availableCenters.map(ps => ({
     label: ps.name,
     value: ps.code,
-    sub: `${ps.code} Â· ${ps.registeredVoters} Voters`
+    sub: `${ps.code} · ${ps.registeredVoters} Voters`
   }));
 
   return (
     <div>
       {showModal && (
-        <Modal title={editing ? `Edit Agent â€” ${editing.id}` : 'Register New Surveillance Agent'} onClose={() => setShowModal(false)}>
+        <Modal title={editing ? `Edit Agent — ${editing.id}` : 'Register New Surveillance Agent'} onClose={() => setShowModal(false)}>
           <div className="space-y-3.5 max-h-[62vh] overflow-y-auto pr-1">
             <div className="grid grid-cols-2 gap-3">
               <FormField label="Full Name" required>
@@ -1561,7 +1558,7 @@ function AgentsTab({ onDataChange }: { onDataChange: () => void }) {
                 <input type="email" className={inputCls} value={form.email} onChange={e => setForm(p => ({ ...p, email: e.target.value }))} placeholder="agent@ndc.gh" />
               </FormField>
               <FormField label="Phone Number">
-                <input className={inputCls} value={form.phone} onChange={e => setForm(p => ({ ...p, phone: e.target.value }))} placeholder="+233 24 â€¦" />
+                <input className={inputCls} value={form.phone} onChange={e => setForm(p => ({ ...p, phone: e.target.value }))} placeholder="+233 24 ..." />
               </FormField>
             </div>
 
@@ -1645,14 +1642,14 @@ function AgentsTab({ onDataChange }: { onDataChange: () => void }) {
 
       <SectionHeader
         title="Agents & Observers"
-        subtitle={`Surveillance center: ${agents.length} registered Â· ${agents.filter(a => a.status === 'Active').length} active`}
+        subtitle={`Surveillance center: ${agents.length} registered · ${agents.filter(a => a.status === 'Active').length} active`}
         onAdd={openAdd}
         addLabel="Register Agent"
       />
 
       <div className="flex gap-2 mb-4 flex-wrap">
         <div className="flex-1 min-w-[160px]">
-          <SearchBar value={search} onChange={setSearch} placeholder="Search name, ID, email, constituencyâ€¦" />
+          <SearchBar value={search} onChange={setSearch} placeholder="Search name, ID, email, constituency..." />
         </div>
         <select value={roleFilter} onChange={e => setRoleFilter(e.target.value)}
           className="px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-[11px] text-slate-600 focus:outline-none self-start cursor-pointer">
@@ -1685,7 +1682,7 @@ function AgentsTab({ onDataChange }: { onDataChange: () => void }) {
                         </div>
                         <div>
                           <p className="text-[11px] font-bold text-slate-700 whitespace-nowrap">{a.name}</p>
-                          <p className="text-[9px] text-slate-400 font-mono">{a.id} Â· {a.email}</p>
+                          <p className="text-[9px] text-slate-400 font-mono">{a.id} · {a.email}</p>
                         </div>
                       </div>
                     </td>
@@ -1694,9 +1691,9 @@ function AgentsTab({ onDataChange }: { onDataChange: () => void }) {
                     </td>
                     <td className="px-4 py-2.5">
                       <p className="text-[11px] text-slate-600 whitespace-nowrap">{a.constituency || 'Unassigned'}</p>
-                      <p className="text-[9px] text-slate-400">{a.region} {a.centerCode && `Â· ${a.centerCode}`}</p>
+                      <p className="text-[9px] text-slate-400">{a.region} {a.centerCode && `· ${a.centerCode}`}</p>
                     </td>
-                    
+
                     {/* Auto-Generated Event PIN Column */}
                     <td className="px-4 py-2.5">
                       <div className="flex items-center gap-1.5">
@@ -1748,7 +1745,7 @@ function AgentsTab({ onDataChange }: { onDataChange: () => void }) {
   );
 }
 
-// â”€â”€â”€ Tab: Regions & Constituencies & Centers (Clean Accordion + Edit Center & Edit Constituency UI) â”€â”€â”€â”€â”€
+// Tab: Regions & Constituencies & Centers (Clean Accordion + Edit Center & Edit Constituency UI)
 function RegionsTab({ onDataChange }: { onDataChange: () => void }) {
   const [regions, setRegions] = useState<Region[]>([]);
   const [search, setSearch] = useState('');
@@ -1758,7 +1755,7 @@ function RegionsTab({ onDataChange }: { onDataChange: () => void }) {
   const [showModal, setShowModal] = useState(false);
   const [editing, setEditing] = useState<Region | null>(null);
   const [form, setForm] = useState({ name: '', code: '', coordinator: '' });
-  
+
   // Constituency Editing Modal
   const [showConEditModal, setShowConEditModal] = useState(false);
   const [editingConstituency, setEditingConstituency] = useState<ConstituencyItem | null>(null);
@@ -1804,8 +1801,8 @@ function RegionsTab({ onDataChange }: { onDataChange: () => void }) {
     fetchRegions();
   }, []);
 
-  const filtered = regions.filter(r => 
-    r.name.toLowerCase().includes(search.toLowerCase()) || 
+  const filtered = regions.filter(r =>
+    r.name.toLowerCase().includes(search.toLowerCase()) ||
     r.coordinator.toLowerCase().includes(search.toLowerCase()) ||
     (r.code && r.code.toLowerCase().includes(search.toLowerCase())) ||
     (r.constituenciesList && r.constituenciesList.some(c => c.name.toLowerCase().includes(search.toLowerCase())))
@@ -2089,8 +2086,8 @@ function RegionsTab({ onDataChange }: { onDataChange: () => void }) {
     setSaving(true);
     try {
       const method = editing ? 'PUT' : 'POST';
-      const body = editing 
-        ? { id: editing.id, ...form } 
+      const body = editing
+        ? { id: editing.id, ...form }
         : { ...form, constituencies: [] };
 
       const res = await fetch('/api/setup/regions', {
@@ -2135,7 +2132,7 @@ function RegionsTab({ onDataChange }: { onDataChange: () => void }) {
     <div className="space-y-4">
       {/* Region Add/Edit Modal */}
       {showModal && (
-        <Modal title={editing ? `Edit Region â€” ${editing.name}` : 'Add Administrative Region'} onClose={() => setShowModal(false)}>
+        <Modal title={editing ? `Edit Region — ${editing.name}` : 'Add Administrative Region'} onClose={() => setShowModal(false)}>
           <div className="space-y-3.5">
             <div className="grid grid-cols-2 gap-3">
               <FormField label="Region Name" required>
@@ -2168,7 +2165,7 @@ function RegionsTab({ onDataChange }: { onDataChange: () => void }) {
 
       {/* Edit Constituency Modal */}
       {showConEditModal && editingConstituency && (
-        <Modal title={`Edit Constituency â€” ${editingConstituency.name}`} onClose={() => setShowConEditModal(false)}>
+        <Modal title={`Edit Constituency — ${editingConstituency.name}`} onClose={() => setShowConEditModal(false)}>
           <div className="space-y-3.5">
             <FormField label="Constituency Name" required>
               <input
@@ -2206,12 +2203,12 @@ function RegionsTab({ onDataChange }: { onDataChange: () => void }) {
 
       {/* Dedicated Manage Voting Centers Modal (Supports Edit & Add!) */}
       {showCentersModal && activeConstituency && (
-        <Modal title={`Manage Voting Centers â€” ${activeConstituency.name}`} onClose={() => setShowCentersModal(false)}>
+        <Modal title={`Manage Voting Centers — ${activeConstituency.name}`} onClose={() => setShowCentersModal(false)}>
           <div className="space-y-4 max-h-[65vh] overflow-y-auto pr-1">
             <div className={`border p-3 rounded-xl space-y-2 transition-all ${editingCenterId ? 'bg-amber-50/70 border-amber-200' : 'bg-slate-50 border-slate-200'}`}>
               <div className="flex items-center justify-between">
                 <p className="text-[11px] font-extrabold text-slate-700">
-                  {editingCenterId ? 'âœï¸ Edit Voting Center' : 'Add Single Voting Center'}
+                  {editingCenterId ? 'œï¸ Edit Voting Center' : 'Add Single Voting Center'}
                 </p>
                 {editingCenterId && (
                   <button
@@ -2252,9 +2249,8 @@ function RegionsTab({ onDataChange }: { onDataChange: () => void }) {
                   type="button"
                   onClick={handleSaveCenter}
                   disabled={!newCenterName.trim() || loadingCenters}
-                  className={`px-4 py-2 text-white font-bold text-[11px] rounded-lg disabled:opacity-40 border-0 cursor-pointer shrink-0 self-end flex items-center gap-1 ${
-                    editingCenterId ? 'bg-amber-600 hover:bg-amber-700' : 'bg-slate-900 hover:bg-slate-800'
-                  }`}
+                  className={`px-4 py-2 text-white font-bold text-[11px] rounded-lg disabled:opacity-40 border-0 cursor-pointer shrink-0 self-end flex items-center gap-1 ${editingCenterId ? 'bg-amber-600 hover:bg-amber-700' : 'bg-slate-900 hover:bg-slate-800'
+                    }`}
                 >
                   {loadingCenters ? <Loader2 size={12} className="animate-spin" /> : editingCenterId ? <Save size={12} /> : <Plus size={12} />}
                   {editingCenterId ? 'Save Changes' : 'Add Center'}
@@ -2303,14 +2299,13 @@ function RegionsTab({ onDataChange }: { onDataChange: () => void }) {
                   {centersList.map(c => (
                     <div
                       key={c.id}
-                      className={`flex items-center justify-between p-2.5 rounded-lg text-[11px] border transition-colors ${
-                        editingCenterId === c.id ? 'bg-amber-50 border-amber-300 ring-1 ring-amber-200' : 'bg-slate-50 border-slate-100 hover:bg-slate-100/70'
-                      }`}
+                      className={`flex items-center justify-between p-2.5 rounded-lg text-[11px] border transition-colors ${editingCenterId === c.id ? 'bg-amber-50 border-amber-300 ring-1 ring-amber-200' : 'bg-slate-50 border-slate-100 hover:bg-slate-100/70'
+                        }`}
                     >
                       <div>
                         <p className="font-extrabold text-slate-800">{c.name}</p>
                         <p className="text-[9px] text-slate-400 font-mono">
-                          Code: {c.code} Â· {c.registeredVoters.toLocaleString()} Voters
+                          Code: {c.code} · {c.registeredVoters.toLocaleString()} Voters
                         </p>
                       </div>
                       <div className="flex items-center gap-1">
@@ -2356,7 +2351,7 @@ function RegionsTab({ onDataChange }: { onDataChange: () => void }) {
             Regions, Constituencies &amp; Voting Centers
           </h2>
           <p className="text-[11px] text-slate-400 mt-0.5">
-            Organized electoral hierarchy: <span className="font-bold text-slate-700">{regions.length} Regions</span> Â· <span className="font-bold text-slate-700">{totalConstituencies} Constituencies</span> Â· <span className="font-bold text-slate-700">{totalCenters} Voting Centers</span>
+            Organized electoral hierarchy: <span className="font-bold text-slate-700">{regions.length} Regions</span> · <span className="font-bold text-slate-700">{totalConstituencies} Constituencies</span> · <span className="font-bold text-slate-700">{totalCenters} Voting Centers</span>
           </p>
         </div>
 
@@ -2390,7 +2385,7 @@ function RegionsTab({ onDataChange }: { onDataChange: () => void }) {
         </div>
       </div>
 
-      <SearchBar value={search} onChange={setSearch} placeholder="Search regions, constituencies, codes, or coordinatorsâ€¦" />
+      <SearchBar value={search} onChange={setSearch} placeholder="Search regions, constituencies, codes, or coordinators..." />
 
       {/* Main Accordion Hierarchy View */}
       {loading ? (
@@ -2406,9 +2401,8 @@ function RegionsTab({ onDataChange }: { onDataChange: () => void }) {
             return (
               <div
                 key={r.id}
-                className={`bg-white border rounded-2xl shadow-sm transition-all overflow-hidden ${
-                  isExpanded ? 'border-indigo-200 ring-2 ring-indigo-500/10' : 'border-slate-100 hover:border-slate-200'
-                }`}
+                className={`bg-white border rounded-2xl shadow-sm transition-all overflow-hidden ${isExpanded ? 'border-indigo-200 ring-2 ring-indigo-500/10' : 'border-slate-100 hover:border-slate-200'
+                  }`}
               >
                 {/* Region Card Header Row */}
                 <div className="p-4 flex items-center justify-between gap-4 flex-wrap bg-white">
@@ -2448,11 +2442,10 @@ function RegionsTab({ onDataChange }: { onDataChange: () => void }) {
                   <div className="flex items-center gap-2">
                     <button
                       onClick={() => toggleAccordion(r.id)}
-                      className={`px-3 py-1.5 text-[11px] font-extrabold rounded-xl border transition-all cursor-pointer flex items-center gap-1.5 ${
-                        isExpanded
-                          ? 'bg-indigo-50 text-indigo-700 border-indigo-200'
-                          : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
-                      }`}
+                      className={`px-3 py-1.5 text-[11px] font-extrabold rounded-xl border transition-all cursor-pointer flex items-center gap-1.5 ${isExpanded
+                        ? 'bg-indigo-50 text-indigo-700 border-indigo-200'
+                        : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+                        }`}
                     >
                       <MapPin size={12} />
                       {isExpanded ? 'Hide Constituencies' : `View Constituencies (${r.constituencies})`}
@@ -2577,7 +2570,7 @@ function RegionsTab({ onDataChange }: { onDataChange: () => void }) {
   );
 }
 
-// â”€â”€â”€ Tab: Users â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+// Tab: Users
 function UsersTab({ onDataChange }: { onDataChange: () => void }) {
   const [users, setUsers] = useState<SystemUser[]>([]);
   const [search, setSearch] = useState('');
@@ -2609,7 +2602,7 @@ function UsersTab({ onDataChange }: { onDataChange: () => void }) {
 
   function openEdit(u: SystemUser) { setEditing(u); setForm({ name: u.name, email: u.email, role: u.role, twoFA: u.twoFA }); setShowModal(true); }
   function openAdd() { setEditing(null); setForm({ name: '', email: '', role: 'HQ Admin', twoFA: false }); setShowModal(true); }
-  
+
   async function handleSave() {
     setSaving(true);
     try {
@@ -2710,11 +2703,11 @@ function UsersTab({ onDataChange }: { onDataChange: () => void }) {
 
       <SectionHeader
         title="System Users"
-        subtitle={`${users.length} users Â· ${users.filter(u => u.status === 'Active').length} active`}
+        subtitle={`${users.length} users · ${users.filter(u => u.status === 'Active').length} active`}
         onAdd={openAdd}
         addLabel="Invite User"
       />
-      <SearchBar value={search} onChange={setSearch} placeholder="Search by name or emailâ€¦" />
+      <SearchBar value={search} onChange={setSearch} placeholder="Search by name or email..." />
 
       {loading ? (
         <div className="flex justify-center items-center py-10 text-slate-400 text-xs gap-2">
@@ -2734,7 +2727,7 @@ function UsersTab({ onDataChange }: { onDataChange: () => void }) {
                   <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded border ${userStatusStyle[u.status]}`}>{u.status}</span>
                   {u.twoFA && <span className="flex items-center gap-0.5 text-[9px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 rounded"><Key size={8} /> 2FA</span>}
                 </div>
-                <p className="text-[10px] text-slate-400 mt-0.5">{u.email} {u.lastLogin && `Â· Last login: ${u.lastLogin}`}</p>
+                <p className="text-[10px] text-slate-400 mt-0.5">{u.email} {u.lastLogin && `· Last login: ${u.lastLogin}`}</p>
               </div>
               <div className="flex items-center gap-1 shrink-0">
                 <button onClick={() => openEdit(u)} className="p-1.5 rounded-lg bg-slate-50 border border-slate-200 text-slate-500 hover:bg-blue-50 hover:text-blue-600 hover:border-blue-200 transition-all cursor-pointer"><Pencil size={12} /></button>
@@ -2752,7 +2745,7 @@ function UsersTab({ onDataChange }: { onDataChange: () => void }) {
   );
 }
 
-// â”€â”€â”€ Tab: System Settings â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+// Tab: System Settings
 function SystemTab() {
   const [saved, setSaved] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -2830,27 +2823,27 @@ function SystemTab() {
       title: 'Data Entry Rules',
       icon: Database,
       rows: [
-        { label: 'Allow SMS Backup Entry',        sub: 'Agents can submit via SMS when offline',      el: <Toggle field="allowSMSEntry" /> },
-        { label: 'Require Pink Sheet Photo',       sub: 'Block submission if no photo is attached',    el: <Toggle field="requirePhotoUpload" /> },
-        { label: 'Auto-flag Over-voting',          sub: 'Flag if total exceeds registered members',    el: <Toggle field="autoFlagOvervoting" /> },
-        { label: 'Lock Results',                  sub: 'Prevent any new submissions or amendments',   el: <Toggle field="resultsLocked" /> },
+        { label: 'Allow SMS Backup Entry', sub: 'Agents can submit via SMS when offline', el: <Toggle field="allowSMSEntry" /> },
+        { label: 'Require Pink Sheet Photo', sub: 'Block submission if no photo is attached', el: <Toggle field="requirePhotoUpload" /> },
+        { label: 'Auto-flag Over-voting', sub: 'Flag if total exceeds registered members', el: <Toggle field="autoFlagOvervoting" /> },
+        { label: 'Lock Results', sub: 'Prevent any new submissions or amendments', el: <Toggle field="resultsLocked" /> },
       ]
     },
     {
       title: 'Security Parameters',
       icon: Lock,
       rows: [
-        { label: 'PIN Expiry (hours)',      sub: 'Agent PIN expires after this many hours',        el: <input type="number" className={inputCls + ' max-w-[80px]'} value={settings.pinExpiry} onChange={e => setSettings(p => ({ ...p, pinExpiry: e.target.value }))} /> },
-        { label: 'Max Login Attempts',      sub: 'Lock account after N failed attempts',           el: <input type="number" className={inputCls + ' max-w-[80px]'} value={settings.maxLoginAttempts} onChange={e => setSettings(p => ({ ...p, maxLoginAttempts: e.target.value }))} /> },
-        { label: 'Session Timeout (min)',   sub: 'Auto-logout after inactivity',                   el: <input type="number" className={inputCls + ' max-w-[80px]'} value={settings.sessionTimeout} onChange={e => setSettings(p => ({ ...p, sessionTimeout: e.target.value }))} /> },
+        { label: 'PIN Expiry (hours)', sub: 'Agent PIN expires after this many hours', el: <input type="number" className={inputCls + ' max-w-[80px]'} value={settings.pinExpiry} onChange={e => setSettings(p => ({ ...p, pinExpiry: e.target.value }))} /> },
+        { label: 'Max Login Attempts', sub: 'Lock account after N failed attempts', el: <input type="number" className={inputCls + ' max-w-[80px]'} value={settings.maxLoginAttempts} onChange={e => setSettings(p => ({ ...p, maxLoginAttempts: e.target.value }))} /> },
+        { label: 'Session Timeout (min)', sub: 'Auto-logout after inactivity', el: <input type="number" className={inputCls + ' max-w-[80px]'} value={settings.sessionTimeout} onChange={e => setSettings(p => ({ ...p, sessionTimeout: e.target.value }))} /> },
       ]
     },
     {
       title: 'Diagnostics',
       icon: Cpu,
       rows: [
-        { label: 'Maintenance Mode',        sub: 'Block non-admin users from accessing portal',    el: <Toggle field="maintenanceMode" /> },
-        { label: 'Debug Logging',           sub: 'Write full audit trail logs for API calls',      el: <Toggle field="debugLogging" /> },
+        { label: 'Maintenance Mode', sub: 'Block non-admin users from accessing portal', el: <Toggle field="maintenanceMode" /> },
+        { label: 'Debug Logging', sub: 'Write full audit trail logs for API calls', el: <Toggle field="debugLogging" /> },
       ]
     }
   ];
@@ -2918,7 +2911,7 @@ function SystemTab() {
   );
 }
 
-// â”€â”€â”€ Page â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+// Page
 export default function SetupPage() {
   const [tab, setTab] = useState<SetupTab>('events');
   const [profile, setProfile] = useState<{ name: string; role: string } | null>(null);
@@ -2967,13 +2960,13 @@ export default function SetupPage() {
   }, [profile?.role, tab]);
 
   const allTabs: { key: SetupTab; label: string; icon: React.ElementType; count?: number }[] = [
-    { key: 'events',      label: 'Events',      icon: CalendarDays, count: stats.events },
-    { key: 'eventTypes',  label: 'Event Types', icon: Activity,     count: stats.eventTypes },
-    { key: 'candidates',  label: 'Candidates',  icon: UserCheck,    count: stats.candidates },
-    { key: 'agents',      label: 'Agents',      icon: Users,        count: stats.agents },
-    { key: 'regions',     label: 'Regions & Constituencies', icon: MapPin, count: stats.regions },
-    { key: 'users',       label: 'Users',       icon: User,         count: stats.users },
-    { key: 'system',      label: 'System',      icon: Sliders },
+    { key: 'events', label: 'Events', icon: CalendarDays, count: stats.events },
+    { key: 'eventTypes', label: 'Event Types', icon: Activity, count: stats.eventTypes },
+    { key: 'candidates', label: 'Candidates', icon: UserCheck, count: stats.candidates },
+    { key: 'agents', label: 'Agents', icon: Users, count: stats.agents },
+    { key: 'regions', label: 'Regions & Constituencies', icon: MapPin, count: stats.regions },
+    { key: 'users', label: 'Users', icon: User, count: stats.users },
+    { key: 'system', label: 'System', icon: Sliders },
   ];
 
   const permittedTabs = allTabs.filter(t => canAccessSetupTab(profile?.role, t.key));
@@ -3031,10 +3024,10 @@ export default function SetupPage() {
       {/* Stat banner */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
         {[
-          { label: 'Active Event',      value: stats.activeEvent || 'None', icon: CalendarDays, color: 'text-emerald-600', bg: 'bg-emerald-50 border-emerald-100' },
-          { label: 'Registered Agents', value: `${stats.agents}`,           icon: Users,        color: 'text-blue-600',    bg: 'bg-blue-50 border-blue-100' },
-          { label: 'Regions',           value: `${stats.regions}`,          icon: Globe,        color: 'text-indigo-600',  bg: 'bg-indigo-50 border-indigo-100' },
-          { label: 'System Users',      value: `${stats.users}`,            icon: User,         color: 'text-slate-600',   bg: 'bg-slate-50 border-slate-100' },
+          { label: 'Active Event', value: stats.activeEvent || 'None', icon: CalendarDays, color: 'text-emerald-600', bg: 'bg-emerald-50 border-emerald-100' },
+          { label: 'Registered Agents', value: `${stats.agents}`, icon: Users, color: 'text-blue-600', bg: 'bg-blue-50 border-blue-100' },
+          { label: 'Regions', value: `${stats.regions}`, icon: Globe, color: 'text-indigo-600', bg: 'bg-indigo-50 border-indigo-100' },
+          { label: 'System Users', value: `${stats.users}`, icon: User, color: 'text-slate-600', bg: 'bg-slate-50 border-slate-100' },
         ].map(({ label, value, icon: Icon, color, bg }) => (
           <div key={label} className={`bg-white border ${bg} rounded-xl p-3 shadow-sm`}>
             <div className="flex items-center gap-2 mb-1">
@@ -3055,13 +3048,13 @@ export default function SetupPage() {
 
       {/* Tab content */}
       <div>
-        {tab === 'events'      && <EventsTab onDataChange={loadProfileAndStats} />}
-        {tab === 'eventTypes'  && <EventTypesTab onDataChange={loadProfileAndStats} />}
-        {tab === 'candidates'  && <CandidatesTab onDataChange={loadProfileAndStats} />}
-        {tab === 'agents'      && <AgentsTab onDataChange={loadProfileAndStats} />}
-        {tab === 'regions'     && <RegionsTab onDataChange={loadProfileAndStats} />}
-        {tab === 'users'       && isSuper && <UsersTab onDataChange={loadProfileAndStats} />}
-        {tab === 'system'      && isSuper && <SystemTab />}
+        {tab === 'events' && <EventsTab onDataChange={loadProfileAndStats} />}
+        {tab === 'eventTypes' && <EventTypesTab onDataChange={loadProfileAndStats} />}
+        {tab === 'candidates' && <CandidatesTab onDataChange={loadProfileAndStats} />}
+        {tab === 'agents' && <AgentsTab onDataChange={loadProfileAndStats} />}
+        {tab === 'regions' && <RegionsTab onDataChange={loadProfileAndStats} />}
+        {tab === 'users' && isSuper && <UsersTab onDataChange={loadProfileAndStats} />}
+        {tab === 'system' && isSuper && <SystemTab />}
       </div>
     </div>
   );
