@@ -104,11 +104,51 @@ export async function GET(request: Request) {
       };
     });
 
+    const allDbStations = await prisma.pollingStation.findMany({
+      include: {
+        constituency: {
+          select: { name: true, regionId: true }
+        }
+      }
+    });
+
+    let excludedCodes: string[] = [];
+    if (event.excludedStationCodes && event.excludedStationCodes.length > 0) {
+      excludedCodes = event.excludedStationCodes;
+    } else if (event.totalVotingCenters > 0 && event.totalVotingCenters < allDbStations.length) {
+      let matchedCodes: string[] = [];
+      if (event.scope === 'CONSTITUENCY' || event.name) {
+        const q = (event.name || '').toLowerCase();
+        const matched = allDbStations.filter(s =>
+          s.constituency.name && q.includes(s.constituency.name.toLowerCase())
+        );
+        if (matched.length > 0) {
+          matchedCodes = matched.map(s => s.code);
+        }
+      }
+      if (matchedCodes.length < event.totalVotingCenters) {
+        for (const s of allDbStations) {
+          if (!matchedCodes.includes(s.code)) {
+            matchedCodes.push(s.code);
+            if (matchedCodes.length >= event.totalVotingCenters) break;
+          }
+        }
+      } else if (matchedCodes.length > event.totalVotingCenters) {
+        matchedCodes = matchedCodes.slice(0, event.totalVotingCenters);
+      }
+      const matchedSet = new Set(matchedCodes);
+      excludedCodes = allDbStations.filter(s => !matchedSet.has(s.code)).map(s => s.code);
+    }
+
+    const excludedSet = new Set(excludedCodes);
+
     const dbRegions = await prisma.region.findMany({
       include: {
         constituencies: {
           include: {
-            _count: { select: { pollingStations: true } }
+            pollingStations: {
+              select: { code: true }
+            }
           }
         }
       },
@@ -131,16 +171,22 @@ export async function GET(request: Request) {
     });
 
     const regionalStats = dbRegions.map((reg: any) => {
-      const totalStations = reg.constituencies.reduce((s: number, c: any) => s + c._count.pollingStations, 0);
+      const totalParticipatingStations = reg.constituencies.reduce((sum: number, c: any) => {
+        const activeInConst = c.pollingStations.filter((ps: any) => !excludedSet.has(ps.code)).length;
+        return sum + activeInConst;
+      }, 0);
+
       const regSheets = regionalSheets.filter((ps: any) => ps.pollingStation?.constituency?.regionId === reg.id);
       const reportedStations = regSheets.length;
 
       let status = 'Pending';
-      if (reportedStations > 0) {
-        status = reportedStations >= totalStations && totalStations > 0 ? 'Certified' : 'Collating';
+      if (totalParticipatingStations === 0) {
+        status = 'Out of Scope';
+      } else if (reportedStations > 0) {
+        status = reportedStations >= totalParticipatingStations ? 'Certified' : 'Collating';
       }
 
-      const reportedPct = totalStations > 0 ? Math.min(100, Math.round((reportedStations / totalStations) * 100)) : 0;
+      const reportedPct = totalParticipatingStations > 0 ? Math.min(100, Math.round((reportedStations / totalParticipatingStations) * 100)) : 0;
 
       return {
         id: reg.id,
@@ -149,7 +195,7 @@ export async function GET(request: Request) {
         status,
         reportedPct,
         centersIn: reportedStations,
-        centersTotal: totalStations,
+        centersTotal: totalParticipatingStations,
       };
     });
 

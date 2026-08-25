@@ -41,6 +41,44 @@ export async function GET(request: Request) {
       orderBy: { name: 'asc' },
     });
 
+    let excludedCodes: string[] = [];
+    if (eventId) {
+      const ev = await prisma.electionEvent.findUnique({
+        where: { id: eventId },
+        select: { name: true, scope: true, totalVotingCenters: true, excludedStationCodes: true }
+      });
+      if (ev) {
+        if (ev.excludedStationCodes && ev.excludedStationCodes.length > 0) {
+          excludedCodes = ev.excludedStationCodes;
+        } else if (ev.totalVotingCenters > 0 && ev.totalVotingCenters < stations.length) {
+          let matchedCodes: string[] = [];
+          if (ev.scope === 'CONSTITUENCY' || ev.name) {
+            const q = (ev.name || '').toLowerCase();
+            const matched = stations.filter(s =>
+              s.constituency.name && q.includes(s.constituency.name.toLowerCase())
+            );
+            if (matched.length > 0) {
+              matchedCodes = matched.map(s => s.code);
+            }
+          }
+          if (matchedCodes.length < ev.totalVotingCenters) {
+            for (const s of stations) {
+              if (!matchedCodes.includes(s.code)) {
+                matchedCodes.push(s.code);
+                if (matchedCodes.length >= ev.totalVotingCenters) break;
+              }
+            }
+          } else if (matchedCodes.length > ev.totalVotingCenters) {
+            matchedCodes = matchedCodes.slice(0, ev.totalVotingCenters);
+          }
+          const matchedSet = new Set(matchedCodes);
+          excludedCodes = stations.filter(s => !matchedSet.has(s.code)).map(s => s.code);
+        }
+      }
+    }
+
+    const includeExcluded = searchParams.get('includeExcluded') === 'true';
+
     const mapped = stations.map(s => ({
       id: s.id,
       code: s.code,
@@ -54,7 +92,13 @@ export async function GET(request: Request) {
       hasSubmittedPinkSheet: s.pinkSheets.length > 0,
       pinkSheetStatus: s.pinkSheets[0]?.status || null,
       incidentsCount: s._count.incidents,
+      isExcluded: excludedCodes.includes(s.code),
     }));
+
+    if (eventId && !includeExcluded && excludedCodes.length > 0) {
+      const participatingOnly = mapped.filter(s => !s.isExcluded);
+      return NextResponse.json(participatingOnly);
+    }
 
     return NextResponse.json(mapped);
   } catch (error: any) {

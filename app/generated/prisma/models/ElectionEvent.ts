@@ -76,6 +76,7 @@ export type ElectionEventCountAggregateOutputType = {
   eventDate: number
   registeredMembers: number
   totalVotingCenters: number
+  excludedStationCodes: number
   description: number
   createdAt: number
   updatedAt: number
@@ -133,6 +134,7 @@ export type ElectionEventCountAggregateInputType = {
   eventDate?: true
   registeredMembers?: true
   totalVotingCenters?: true
+  excludedStationCodes?: true
   description?: true
   createdAt?: true
   updatedAt?: true
@@ -235,6 +237,7 @@ export type ElectionEventGroupByOutputType = {
   eventDate: Date
   registeredMembers: number
   totalVotingCenters: number
+  excludedStationCodes: string[]
   description: string | null
   createdAt: Date
   updatedAt: Date
@@ -273,6 +276,7 @@ export type ElectionEventWhereInput = {
   eventDate?: Prisma.DateTimeFilter<"ElectionEvent"> | Date | string
   registeredMembers?: Prisma.IntFilter<"ElectionEvent"> | number
   totalVotingCenters?: Prisma.IntFilter<"ElectionEvent"> | number
+  excludedStationCodes?: Prisma.StringNullableListFilter<"ElectionEvent">
   description?: Prisma.StringNullableFilter<"ElectionEvent"> | string | null
   createdAt?: Prisma.DateTimeFilter<"ElectionEvent"> | Date | string
   updatedAt?: Prisma.DateTimeFilter<"ElectionEvent"> | Date | string
@@ -293,6 +297,7 @@ export type ElectionEventOrderByWithRelationInput = {
   eventDate?: Prisma.SortOrder
   registeredMembers?: Prisma.SortOrder
   totalVotingCenters?: Prisma.SortOrder
+  excludedStationCodes?: Prisma.SortOrder
   description?: Prisma.SortOrderInput | Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
@@ -316,6 +321,7 @@ export type ElectionEventWhereUniqueInput = Prisma.AtLeast<{
   eventDate?: Prisma.DateTimeFilter<"ElectionEvent"> | Date | string
   registeredMembers?: Prisma.IntFilter<"ElectionEvent"> | number
   totalVotingCenters?: Prisma.IntFilter<"ElectionEvent"> | number
+  excludedStationCodes?: Prisma.StringNullableListFilter<"ElectionEvent">
   description?: Prisma.StringNullableFilter<"ElectionEvent"> | string | null
   createdAt?: Prisma.DateTimeFilter<"ElectionEvent"> | Date | string
   updatedAt?: Prisma.DateTimeFilter<"ElectionEvent"> | Date | string
@@ -336,6 +342,7 @@ export type ElectionEventOrderByWithAggregationInput = {
   eventDate?: Prisma.SortOrder
   registeredMembers?: Prisma.SortOrder
   totalVotingCenters?: Prisma.SortOrder
+  excludedStationCodes?: Prisma.SortOrder
   description?: Prisma.SortOrderInput | Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
@@ -359,6 +366,7 @@ export type ElectionEventScalarWhereWithAggregatesInput = {
   eventDate?: Prisma.DateTimeWithAggregatesFilter<"ElectionEvent"> | Date | string
   registeredMembers?: Prisma.IntWithAggregatesFilter<"ElectionEvent"> | number
   totalVotingCenters?: Prisma.IntWithAggregatesFilter<"ElectionEvent"> | number
+  excludedStationCodes?: Prisma.StringNullableListFilter<"ElectionEvent">
   description?: Prisma.StringNullableWithAggregatesFilter<"ElectionEvent"> | string | null
   createdAt?: Prisma.DateTimeWithAggregatesFilter<"ElectionEvent"> | Date | string
   updatedAt?: Prisma.DateTimeWithAggregatesFilter<"ElectionEvent"> | Date | string
@@ -373,6 +381,7 @@ export type ElectionEventCreateInput = {
   eventDate: Date | string
   registeredMembers?: number
   totalVotingCenters?: number
+  excludedStationCodes?: Prisma.ElectionEventCreateexcludedStationCodesInput | string[]
   description?: string | null
   createdAt?: Date | string
   updatedAt?: Date | string
@@ -393,6 +402,7 @@ export type ElectionEventUncheckedCreateInput = {
   eventDate: Date | string
   registeredMembers?: number
   totalVotingCenters?: number
+  excludedStationCodes?: Prisma.ElectionEventCreateexcludedStationCodesInput | string[]
   description?: string | null
   createdAt?: Date | string
   updatedAt?: Date | string
@@ -411,6 +421,7 @@ export type ElectionEventUpdateInput = {
   eventDate?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   registeredMembers?: Prisma.IntFieldUpdateOperationsInput | number
   totalVotingCenters?: Prisma.IntFieldUpdateOperationsInput | number
+  excludedStationCodes?: Prisma.ElectionEventUpdateexcludedStationCodesInput | string[]
   description?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -431,6 +442,7 @@ export type ElectionEventUncheckedUpdateInput = {
   eventDate?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   registeredMembers?: Prisma.IntFieldUpdateOperationsInput | number
   totalVotingCenters?: Prisma.IntFieldUpdateOperationsInput | number
+  excludedStationCodes?: Prisma.ElectionEventUpdateexcludedStationCodesInput | string[]
   description?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -450,6 +462,7 @@ export type ElectionEventCreateManyInput = {
   eventDate: Date | string
   registeredMembers?: number
   totalVotingCenters?: number
+  excludedStationCodes?: Prisma.ElectionEventCreateexcludedStationCodesInput | string[]
   description?: string | null
   createdAt?: Date | string
   updatedAt?: Date | string
@@ -464,6 +477,7 @@ export type ElectionEventUpdateManyMutationInput = {
   eventDate?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   registeredMembers?: Prisma.IntFieldUpdateOperationsInput | number
   totalVotingCenters?: Prisma.IntFieldUpdateOperationsInput | number
+  excludedStationCodes?: Prisma.ElectionEventUpdateexcludedStationCodesInput | string[]
   description?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -479,6 +493,7 @@ export type ElectionEventUncheckedUpdateManyInput = {
   eventDate?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   registeredMembers?: Prisma.IntFieldUpdateOperationsInput | number
   totalVotingCenters?: Prisma.IntFieldUpdateOperationsInput | number
+  excludedStationCodes?: Prisma.ElectionEventUpdateexcludedStationCodesInput | string[]
   description?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -494,6 +509,14 @@ export type ElectionEventOrderByRelationAggregateInput = {
   _count?: Prisma.SortOrder
 }
 
+export type StringNullableListFilter<$PrismaModel = never> = {
+  equals?: string[] | Prisma.ListStringFieldRefInput<$PrismaModel> | null
+  has?: string | Prisma.StringFieldRefInput<$PrismaModel> | null
+  hasEvery?: string[] | Prisma.ListStringFieldRefInput<$PrismaModel>
+  hasSome?: string[] | Prisma.ListStringFieldRefInput<$PrismaModel>
+  isEmpty?: boolean
+}
+
 export type ElectionEventCountOrderByAggregateInput = {
   id?: Prisma.SortOrder
   slug?: Prisma.SortOrder
@@ -504,6 +527,7 @@ export type ElectionEventCountOrderByAggregateInput = {
   eventDate?: Prisma.SortOrder
   registeredMembers?: Prisma.SortOrder
   totalVotingCenters?: Prisma.SortOrder
+  excludedStationCodes?: Prisma.SortOrder
   description?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
@@ -596,6 +620,10 @@ export type ElectionEventUncheckedUpdateManyWithoutEventTypeNestedInput = {
   deleteMany?: Prisma.ElectionEventScalarWhereInput | Prisma.ElectionEventScalarWhereInput[]
 }
 
+export type ElectionEventCreateexcludedStationCodesInput = {
+  set: string[]
+}
+
 export type EnumEventStatusFieldUpdateOperationsInput = {
   set?: $Enums.EventStatus
 }
@@ -606,6 +634,11 @@ export type IntFieldUpdateOperationsInput = {
   decrement?: number
   multiply?: number
   divide?: number
+}
+
+export type ElectionEventUpdateexcludedStationCodesInput = {
+  set?: string[]
+  push?: string | string[]
 }
 
 export type ElectionEventCreateNestedOneWithoutCandidatesInput = {
@@ -673,6 +706,7 @@ export type ElectionEventCreateWithoutEventTypeInput = {
   eventDate: Date | string
   registeredMembers?: number
   totalVotingCenters?: number
+  excludedStationCodes?: Prisma.ElectionEventCreateexcludedStationCodesInput | string[]
   description?: string | null
   createdAt?: Date | string
   updatedAt?: Date | string
@@ -691,6 +725,7 @@ export type ElectionEventUncheckedCreateWithoutEventTypeInput = {
   eventDate: Date | string
   registeredMembers?: number
   totalVotingCenters?: number
+  excludedStationCodes?: Prisma.ElectionEventCreateexcludedStationCodesInput | string[]
   description?: string | null
   createdAt?: Date | string
   updatedAt?: Date | string
@@ -739,6 +774,7 @@ export type ElectionEventScalarWhereInput = {
   eventDate?: Prisma.DateTimeFilter<"ElectionEvent"> | Date | string
   registeredMembers?: Prisma.IntFilter<"ElectionEvent"> | number
   totalVotingCenters?: Prisma.IntFilter<"ElectionEvent"> | number
+  excludedStationCodes?: Prisma.StringNullableListFilter<"ElectionEvent">
   description?: Prisma.StringNullableFilter<"ElectionEvent"> | string | null
   createdAt?: Prisma.DateTimeFilter<"ElectionEvent"> | Date | string
   updatedAt?: Prisma.DateTimeFilter<"ElectionEvent"> | Date | string
@@ -753,6 +789,7 @@ export type ElectionEventCreateWithoutCandidatesInput = {
   eventDate: Date | string
   registeredMembers?: number
   totalVotingCenters?: number
+  excludedStationCodes?: Prisma.ElectionEventCreateexcludedStationCodesInput | string[]
   description?: string | null
   createdAt?: Date | string
   updatedAt?: Date | string
@@ -772,6 +809,7 @@ export type ElectionEventUncheckedCreateWithoutCandidatesInput = {
   eventDate: Date | string
   registeredMembers?: number
   totalVotingCenters?: number
+  excludedStationCodes?: Prisma.ElectionEventCreateexcludedStationCodesInput | string[]
   description?: string | null
   createdAt?: Date | string
   updatedAt?: Date | string
@@ -805,6 +843,7 @@ export type ElectionEventUpdateWithoutCandidatesInput = {
   eventDate?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   registeredMembers?: Prisma.IntFieldUpdateOperationsInput | number
   totalVotingCenters?: Prisma.IntFieldUpdateOperationsInput | number
+  excludedStationCodes?: Prisma.ElectionEventUpdateexcludedStationCodesInput | string[]
   description?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -824,6 +863,7 @@ export type ElectionEventUncheckedUpdateWithoutCandidatesInput = {
   eventDate?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   registeredMembers?: Prisma.IntFieldUpdateOperationsInput | number
   totalVotingCenters?: Prisma.IntFieldUpdateOperationsInput | number
+  excludedStationCodes?: Prisma.ElectionEventUpdateexcludedStationCodesInput | string[]
   description?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -841,6 +881,7 @@ export type ElectionEventCreateWithoutPinkSheetsInput = {
   eventDate: Date | string
   registeredMembers?: number
   totalVotingCenters?: number
+  excludedStationCodes?: Prisma.ElectionEventCreateexcludedStationCodesInput | string[]
   description?: string | null
   createdAt?: Date | string
   updatedAt?: Date | string
@@ -860,6 +901,7 @@ export type ElectionEventUncheckedCreateWithoutPinkSheetsInput = {
   eventDate: Date | string
   registeredMembers?: number
   totalVotingCenters?: number
+  excludedStationCodes?: Prisma.ElectionEventCreateexcludedStationCodesInput | string[]
   description?: string | null
   createdAt?: Date | string
   updatedAt?: Date | string
@@ -893,6 +935,7 @@ export type ElectionEventUpdateWithoutPinkSheetsInput = {
   eventDate?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   registeredMembers?: Prisma.IntFieldUpdateOperationsInput | number
   totalVotingCenters?: Prisma.IntFieldUpdateOperationsInput | number
+  excludedStationCodes?: Prisma.ElectionEventUpdateexcludedStationCodesInput | string[]
   description?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -912,6 +955,7 @@ export type ElectionEventUncheckedUpdateWithoutPinkSheetsInput = {
   eventDate?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   registeredMembers?: Prisma.IntFieldUpdateOperationsInput | number
   totalVotingCenters?: Prisma.IntFieldUpdateOperationsInput | number
+  excludedStationCodes?: Prisma.ElectionEventUpdateexcludedStationCodesInput | string[]
   description?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -929,6 +973,7 @@ export type ElectionEventCreateWithoutConstituencyCertsInput = {
   eventDate: Date | string
   registeredMembers?: number
   totalVotingCenters?: number
+  excludedStationCodes?: Prisma.ElectionEventCreateexcludedStationCodesInput | string[]
   description?: string | null
   createdAt?: Date | string
   updatedAt?: Date | string
@@ -948,6 +993,7 @@ export type ElectionEventUncheckedCreateWithoutConstituencyCertsInput = {
   eventDate: Date | string
   registeredMembers?: number
   totalVotingCenters?: number
+  excludedStationCodes?: Prisma.ElectionEventCreateexcludedStationCodesInput | string[]
   description?: string | null
   createdAt?: Date | string
   updatedAt?: Date | string
@@ -981,6 +1027,7 @@ export type ElectionEventUpdateWithoutConstituencyCertsInput = {
   eventDate?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   registeredMembers?: Prisma.IntFieldUpdateOperationsInput | number
   totalVotingCenters?: Prisma.IntFieldUpdateOperationsInput | number
+  excludedStationCodes?: Prisma.ElectionEventUpdateexcludedStationCodesInput | string[]
   description?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -1000,6 +1047,7 @@ export type ElectionEventUncheckedUpdateWithoutConstituencyCertsInput = {
   eventDate?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   registeredMembers?: Prisma.IntFieldUpdateOperationsInput | number
   totalVotingCenters?: Prisma.IntFieldUpdateOperationsInput | number
+  excludedStationCodes?: Prisma.ElectionEventUpdateexcludedStationCodesInput | string[]
   description?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -1017,6 +1065,7 @@ export type ElectionEventCreateWithoutRegionalCertsInput = {
   eventDate: Date | string
   registeredMembers?: number
   totalVotingCenters?: number
+  excludedStationCodes?: Prisma.ElectionEventCreateexcludedStationCodesInput | string[]
   description?: string | null
   createdAt?: Date | string
   updatedAt?: Date | string
@@ -1036,6 +1085,7 @@ export type ElectionEventUncheckedCreateWithoutRegionalCertsInput = {
   eventDate: Date | string
   registeredMembers?: number
   totalVotingCenters?: number
+  excludedStationCodes?: Prisma.ElectionEventCreateexcludedStationCodesInput | string[]
   description?: string | null
   createdAt?: Date | string
   updatedAt?: Date | string
@@ -1069,6 +1119,7 @@ export type ElectionEventUpdateWithoutRegionalCertsInput = {
   eventDate?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   registeredMembers?: Prisma.IntFieldUpdateOperationsInput | number
   totalVotingCenters?: Prisma.IntFieldUpdateOperationsInput | number
+  excludedStationCodes?: Prisma.ElectionEventUpdateexcludedStationCodesInput | string[]
   description?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -1088,6 +1139,7 @@ export type ElectionEventUncheckedUpdateWithoutRegionalCertsInput = {
   eventDate?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   registeredMembers?: Prisma.IntFieldUpdateOperationsInput | number
   totalVotingCenters?: Prisma.IntFieldUpdateOperationsInput | number
+  excludedStationCodes?: Prisma.ElectionEventUpdateexcludedStationCodesInput | string[]
   description?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -1105,6 +1157,7 @@ export type ElectionEventCreateManyEventTypeInput = {
   eventDate: Date | string
   registeredMembers?: number
   totalVotingCenters?: number
+  excludedStationCodes?: Prisma.ElectionEventCreateexcludedStationCodesInput | string[]
   description?: string | null
   createdAt?: Date | string
   updatedAt?: Date | string
@@ -1119,6 +1172,7 @@ export type ElectionEventUpdateWithoutEventTypeInput = {
   eventDate?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   registeredMembers?: Prisma.IntFieldUpdateOperationsInput | number
   totalVotingCenters?: Prisma.IntFieldUpdateOperationsInput | number
+  excludedStationCodes?: Prisma.ElectionEventUpdateexcludedStationCodesInput | string[]
   description?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -1137,6 +1191,7 @@ export type ElectionEventUncheckedUpdateWithoutEventTypeInput = {
   eventDate?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   registeredMembers?: Prisma.IntFieldUpdateOperationsInput | number
   totalVotingCenters?: Prisma.IntFieldUpdateOperationsInput | number
+  excludedStationCodes?: Prisma.ElectionEventUpdateexcludedStationCodesInput | string[]
   description?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -1155,6 +1210,7 @@ export type ElectionEventUncheckedUpdateManyWithoutEventTypeInput = {
   eventDate?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   registeredMembers?: Prisma.IntFieldUpdateOperationsInput | number
   totalVotingCenters?: Prisma.IntFieldUpdateOperationsInput | number
+  excludedStationCodes?: Prisma.ElectionEventUpdateexcludedStationCodesInput | string[]
   description?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -1228,6 +1284,7 @@ export type ElectionEventSelect<ExtArgs extends runtime.Types.Extensions.Interna
   eventDate?: boolean
   registeredMembers?: boolean
   totalVotingCenters?: boolean
+  excludedStationCodes?: boolean
   description?: boolean
   createdAt?: boolean
   updatedAt?: boolean
@@ -1249,6 +1306,7 @@ export type ElectionEventSelectCreateManyAndReturn<ExtArgs extends runtime.Types
   eventDate?: boolean
   registeredMembers?: boolean
   totalVotingCenters?: boolean
+  excludedStationCodes?: boolean
   description?: boolean
   createdAt?: boolean
   updatedAt?: boolean
@@ -1265,6 +1323,7 @@ export type ElectionEventSelectUpdateManyAndReturn<ExtArgs extends runtime.Types
   eventDate?: boolean
   registeredMembers?: boolean
   totalVotingCenters?: boolean
+  excludedStationCodes?: boolean
   description?: boolean
   createdAt?: boolean
   updatedAt?: boolean
@@ -1281,12 +1340,13 @@ export type ElectionEventSelectScalar = {
   eventDate?: boolean
   registeredMembers?: boolean
   totalVotingCenters?: boolean
+  excludedStationCodes?: boolean
   description?: boolean
   createdAt?: boolean
   updatedAt?: boolean
 }
 
-export type ElectionEventOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "slug" | "name" | "eventTypeId" | "status" | "scope" | "eventDate" | "registeredMembers" | "totalVotingCenters" | "description" | "createdAt" | "updatedAt", ExtArgs["result"]["electionEvent"]>
+export type ElectionEventOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "slug" | "name" | "eventTypeId" | "status" | "scope" | "eventDate" | "registeredMembers" | "totalVotingCenters" | "excludedStationCodes" | "description" | "createdAt" | "updatedAt", ExtArgs["result"]["electionEvent"]>
 export type ElectionEventInclude<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   eventType?: boolean | Prisma.EventTypeDefaultArgs<ExtArgs>
   candidates?: boolean | Prisma.ElectionEvent$candidatesArgs<ExtArgs>
@@ -1321,6 +1381,7 @@ export type $ElectionEventPayload<ExtArgs extends runtime.Types.Extensions.Inter
     eventDate: Date
     registeredMembers: number
     totalVotingCenters: number
+    excludedStationCodes: string[]
     description: string | null
     createdAt: Date
     updatedAt: Date
@@ -1761,6 +1822,7 @@ export interface ElectionEventFieldRefs {
   readonly eventDate: Prisma.FieldRef<"ElectionEvent", 'DateTime'>
   readonly registeredMembers: Prisma.FieldRef<"ElectionEvent", 'Int'>
   readonly totalVotingCenters: Prisma.FieldRef<"ElectionEvent", 'Int'>
+  readonly excludedStationCodes: Prisma.FieldRef<"ElectionEvent", 'String[]'>
   readonly description: Prisma.FieldRef<"ElectionEvent", 'String'>
   readonly createdAt: Prisma.FieldRef<"ElectionEvent", 'DateTime'>
   readonly updatedAt: Prisma.FieldRef<"ElectionEvent", 'DateTime'>

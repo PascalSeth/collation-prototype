@@ -160,8 +160,9 @@ export default function PinkSheetsPage() {
   });
 
   const filteredStations = allStations.filter(s => {
+    if (s.isExcluded) return false;
     const q = stationSearch.toLowerCase();
-    return s.name.toLowerCase().includes(q) ||
+    return !q || s.name.toLowerCase().includes(q) ||
       s.code.toLowerCase().includes(q) ||
       (s.constituencyName && s.constituencyName.toLowerCase().includes(q)) ||
       (s.regionName && s.regionName.toLowerCase().includes(q));

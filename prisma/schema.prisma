@@ -89,6 +89,7 @@ model ElectionEvent {
   eventDate          DateTime
   registeredMembers  Int                       @default(0)
   totalVotingCenters Int                       @default(0)
+  excludedStationCodes String[]                @default([])
   description        String?
 
   // Relations

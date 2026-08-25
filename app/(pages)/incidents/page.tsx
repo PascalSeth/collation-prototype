@@ -80,6 +80,7 @@ export default function IncidentsPage() {
   const [investigationStatus, setInvestigationStatus] = useState<IncidentItem['status']>('INVESTIGATING');
   const [investigationNotes, setInvestigationNotes] = useState('');
   const [updatingAudit, setUpdatingAudit] = useState(false);
+  const [participatingStations, setParticipatingStations] = useState<any[]>([]);
 
   const fetchProfile = async () => {
     try {
@@ -93,6 +94,19 @@ export default function IncidentsPage() {
       }
     } catch (err) {
       console.error('Error loading profile:', err);
+    }
+  };
+
+  const fetchParticipatingStations = async () => {
+    try {
+      const url = selectedEvent?.id ? `/api/setup/centers?eventId=${selectedEvent.id}` : '/api/setup/centers';
+      const res = await fetch(url);
+      if (res.ok) {
+        const data = await res.json();
+        setParticipatingStations(data || []);
+      }
+    } catch (err) {
+      console.error('Error fetching participating stations for incidents:', err);
     }
   };
 
@@ -121,10 +135,14 @@ export default function IncidentsPage() {
   useEffect(() => {
     fetchProfile();
     fetchIncidents();
+    fetchParticipatingStations();
 
     // Auto-detect new unchecked incidents in real time
     const interval = setInterval(fetchIncidents, 6000);
-    const handleUpdate = () => fetchIncidents();
+    const handleUpdate = () => {
+      fetchIncidents();
+      fetchParticipatingStations();
+    };
 
     window.addEventListener('incident-updated', handleUpdate);
     window.addEventListener('focus', handleUpdate);
@@ -594,16 +612,31 @@ export default function IncidentsPage() {
 
               <div className="grid grid-cols-2 gap-2">
                 <div>
-                  <label className="font-bold text-slate-600 block mb-1">Polling Station Code</label>
-                  <input
-                    value={form.stationCode}
-                    onChange={e => setForm(p => ({ ...p, stationCode: e.target.value }))}
-                    disabled={isFieldObserver && !!profile?.assignedStationCode}
-                    className={`w-full px-3 py-1.5 border border-slate-200 rounded-lg text-xs font-mono ${
-                      isFieldObserver && !!profile?.assignedStationCode ? 'bg-slate-100 text-slate-600 cursor-not-allowed' : 'bg-white'
-                    }`}
-                    placeholder="e.g. C120401"
-                  />
+                  <label className="font-bold text-slate-600 block mb-1">Polling Station</label>
+                  {participatingStations.length > 0 && !(isFieldObserver && !!profile?.assignedStationCode) ? (
+                    <select
+                      value={form.stationCode}
+                      onChange={e => setForm(p => ({ ...p, stationCode: e.target.value }))}
+                      className="w-full px-2.5 py-1.5 border border-slate-200 rounded-lg text-xs bg-white cursor-pointer"
+                    >
+                      <option value="">-- Select Participating Station --</option>
+                      {participatingStations.map((s: any) => (
+                        <option key={s.code} value={s.code}>
+                          {s.code} · {s.name} ({s.constituencyName})
+                        </option>
+                      ))}
+                    </select>
+                  ) : (
+                    <input
+                      value={form.stationCode}
+                      onChange={e => setForm(p => ({ ...p, stationCode: e.target.value }))}
+                      disabled={isFieldObserver && !!profile?.assignedStationCode}
+                      className={`w-full px-3 py-1.5 border border-slate-200 rounded-lg text-xs font-mono ${
+                        isFieldObserver && !!profile?.assignedStationCode ? 'bg-slate-100 text-slate-600 cursor-not-allowed' : 'bg-white'
+                      }`}
+                      placeholder="e.g. C120401"
+                    />
+                  )}
                   {profile?.assignedStationName && (
                     <p className="text-[9px] text-slate-400 mt-1 truncate">
                       {profile.assignedStationName}

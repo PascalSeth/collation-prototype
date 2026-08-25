@@ -35,6 +35,7 @@ function StatusBadge({ status }: { status: string }) {
     Certified: 'bg-emerald-50 text-emerald-700 border-emerald-200',
     Collating: 'bg-blue-50 text-blue-700 border-blue-200',
     Pending: 'bg-amber-50 text-amber-700 border-amber-200',
+    'Out of Scope': 'bg-slate-100 text-slate-400 border-slate-200',
     RESOLVED: 'bg-emerald-50 text-emerald-700 border-emerald-200',
     UNDER_REVIEW: 'bg-amber-50 text-amber-700 border-amber-200',
     BLOCKED: 'bg-red-50 text-red-700 border-red-200',
@@ -134,7 +135,11 @@ export default function DashboardPage() {
 
   const filteredRegions = regionalSummaries.filter(r => {
     const matchSearch = r.name.toLowerCase().includes(search.toLowerCase()) || r.code.toLowerCase().includes(search.toLowerCase());
-    const matchFilter = filter === 'All' || r.status === filter;
+    const matchFilter = filter === 'All'
+      ? true
+      : filter === 'Participating Only'
+      ? r.status !== 'Out of Scope'
+      : r.status === filter;
     return matchSearch && matchFilter;
   });
 
@@ -162,8 +167,8 @@ export default function DashboardPage() {
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <StatCard
           label="Reporting Progress"
-          value={`${totalCentersIn.toLocaleString()} / ${(totalCentersAll || 275).toLocaleString()}`}
-          sub={`${nationalProgressPct}% of all voting centers in DB`}
+          value={`${totalCentersIn.toLocaleString()} / ${(totalCentersAll || 1).toLocaleString()}`}
+          sub={`${nationalProgressPct}% of participating voting centers`}
           icon={FileText}
           accent="bg-emerald-50 text-emerald-600"
         />
@@ -294,7 +299,7 @@ export default function DashboardPage() {
               value={filter} onChange={e => setFilter(e.target.value)}
               className="px-2 py-1 bg-slate-50 border border-slate-200 rounded-lg text-[10px] text-slate-600 focus:outline-none cursor-pointer"
             >
-              {['All', 'Certified', 'Collating', 'Pending'].map(s => <option key={s}>{s}</option>)}
+              {['All', 'Participating Only', 'Certified', 'Collating', 'Pending', 'Out of Scope'].map(s => <option key={s}>{s}</option>)}
             </select>
           </div>
         </div>

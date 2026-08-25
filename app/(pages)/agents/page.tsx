@@ -81,6 +81,22 @@ export default function AgentsPage() {
         </button>
       </div>
 
+      {/* Active Event Context Banner */}
+      {selectedEvent && (
+        <div className="flex items-center justify-between p-3 bg-white border border-slate-200/80 rounded-xl text-[11px] shadow-sm flex-wrap gap-2">
+          <div className="flex items-center gap-2 flex-wrap">
+            <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+            <span className="font-bold text-slate-700">Active Event Scope: <strong>{selectedEvent.name}</strong></span>
+            <span className="text-[10px] font-extrabold px-2 py-0.5 rounded bg-emerald-50 text-emerald-800 border border-emerald-200">
+              {selectedEvent.totalVotingCenters} Participating Centers
+            </span>
+          </div>
+          <span className="text-[10px] text-slate-400 font-medium">
+            Showing agent submissions filtered for this election event
+          </span>
+        </div>
+      )}
+
       {/* Filter Bar */}
       <div className="flex items-center justify-between gap-3 bg-white p-3 border border-slate-100 rounded-xl shadow-sm flex-wrap">
         <div className="relative flex-1 min-w-[200px]">

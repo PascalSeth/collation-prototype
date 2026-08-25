@@ -215,10 +215,15 @@ function Topbar({ setIsMobileOpen }: TopbarProps) {
         <div className="flex items-center gap-2 md:gap-3">
 
           {/* Progress widget */}
-          <div className="hidden lg:flex items-center gap-2.5 bg-white/5 border border-green-700/30 px-3 py-1.5 rounded-xl">
-            <Radio size={12} className="text-green-400 animate-pulse" />
-            <span className="text-[11px] text-green-200 font-semibold">Centers</span>
-            <div className="w-16 bg-green-950 h-1.5 rounded-full overflow-hidden border border-green-800/50">
+          <div 
+            title={`${selectedEvent.reportingCenters} of ${selectedEvent.totalVotingCenters} participating centers reported for ${selectedEvent.name}`}
+            className="hidden lg:flex items-center gap-2.5 bg-white/5 border border-green-700/30 px-3 py-1.5 rounded-xl cursor-default"
+          >
+            <Radio size={12} className="text-green-400 animate-pulse shrink-0" />
+            <span className="text-[11px] text-green-200 font-semibold">
+              {selectedEvent.reportingCenters}/{selectedEvent.totalVotingCenters} Centers
+            </span>
+            <div className="w-14 bg-green-950 h-1.5 rounded-full overflow-hidden border border-green-800/50">
               <div
                 className="bg-gradient-to-r from-green-500 to-emerald-400 h-full rounded-full transition-all duration-700"
                 style={{ width: `${reported_pct}%` }}

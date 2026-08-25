@@ -172,6 +172,17 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'No active election event found' }, { status: 400 });
     }
 
+    const targetEvent = await prisma.electionEvent.findUnique({
+      where: { id: targetEventId },
+      select: { name: true, scope: true, totalVotingCenters: true, excludedStationCodes: true }
+    });
+
+    if (targetEvent && targetEvent.excludedStationCodes && targetEvent.excludedStationCodes.includes(station.code)) {
+      return NextResponse.json({
+        error: `Station "${station.name}" (${station.code}) is not participating in election event "${targetEvent.name}".`
+      }, { status: 400 });
+    }
+
     const cast = parseInt(totalVotesCast) || 0;
     const rej = parseInt(rejectedVotes) || 0;
     const val = parseInt(validVotes) || 0;

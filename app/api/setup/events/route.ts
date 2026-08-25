@@ -24,6 +24,7 @@ export async function GET() {
       orderBy: { eventDate: 'desc' }
     });
 
+    const totalInSystem = await prisma.pollingStation.count();
     const regionsCount = await prisma.region.count();
 
     const mappedEvents = dbEvents.map(e => {
@@ -31,13 +32,23 @@ export async function GET() {
       if (e.status === 'ACTIVE') statusStr = 'Active';
       if (e.status === 'COMPLETED') statusStr = 'Completed';
 
+      const excludedList = e.excludedStationCodes || [];
+      const calculatedParticipating = Math.max(0, totalInSystem - excludedList.length);
+      const effectiveTotalCenters = e.totalVotingCenters && e.totalVotingCenters > 0
+        ? Math.min(e.totalVotingCenters, totalInSystem)
+        : calculatedParticipating;
+
       return {
         id: e.id,
         name: e.name,
         type: e.eventType?.name || '',
         date: e.eventDate.toISOString().split('T')[0],
         status: statusStr,
-        totalCenters: e.totalVotingCenters,
+        totalCenters: effectiveTotalCenters,
+        systemTotalCenters: totalInSystem,
+        excludedStationCodes: excludedList,
+        excludedCount: excludedList.length,
+        participatingCentersCount: calculatedParticipating,
         reportingCenters: e._count.pinkSheets || 0,
         totalCandidates: e._count.candidates,
         totalRegions: regionsCount,
@@ -71,7 +82,8 @@ export async function POST(request: Request) {
     const auth = await requireRoles(['SUPER_ADMIN', 'HQ_ADMIN']);
     if (auth.errorResponse) return auth.errorResponse;
 
-    const { name, type, date, status, scope, totalVotingCenters, registeredMembers, description } = await request.json();
+    const reqBody = await request.json();
+    const { name, type, date, status, scope, totalVotingCenters, totalCenters, registeredMembers, description, excludedStationCodes } = reqBody;
 
     if (!name || !type || !date) {
       return NextResponse.json({ error: 'Name, type, and date are required' }, { status: 400 });
@@ -85,9 +97,23 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: `Event Type "${type}" not found` }, { status: 400 });
     }
 
+    const totalInSystem = await prisma.pollingStation.count();
+
     let dbStatus: 'UPCOMING' | 'ACTIVE' | 'COMPLETED' = 'UPCOMING';
     if (status === 'Active') dbStatus = 'ACTIVE';
     if (status === 'Completed') dbStatus = 'COMPLETED';
+
+    const excludedList: string[] = Array.isArray(excludedStationCodes) ? excludedStationCodes : [];
+    const maxPermitted = Math.max(0, totalInSystem - excludedList.length);
+
+    let centersCount = maxPermitted;
+    if (totalVotingCenters !== undefined && totalVotingCenters !== '' && parseInt(String(totalVotingCenters), 10) > 0) {
+      centersCount = Math.min(parseInt(String(totalVotingCenters), 10), maxPermitted);
+    } else if (totalCenters !== undefined && totalCenters !== '' && parseInt(String(totalCenters), 10) > 0) {
+      centersCount = Math.min(parseInt(String(totalCenters), 10), maxPermitted);
+    }
+
+    const regMembers = registeredMembers !== undefined && registeredMembers !== '' ? parseInt(String(registeredMembers), 10) : 0;
 
     const slug = name.toLowerCase().replace(/[^a-z0-9]/g, '-') + '-' + Date.now();
     const newEvent = await prisma.electionEvent.create({
@@ -98,8 +124,9 @@ export async function POST(request: Request) {
         status: dbStatus,
         eventDate: new Date(date),
         scope: scope || '',
-        totalVotingCenters: totalVotingCenters ? parseInt(totalVotingCenters) : 0,
-        registeredMembers: registeredMembers ? parseInt(registeredMembers) : 0,
+        totalVotingCenters: centersCount,
+        excludedStationCodes: excludedList,
+        registeredMembers: isNaN(regMembers) ? 0 : regMembers,
         description: description || '',
       }
     });
@@ -116,7 +143,8 @@ export async function PUT(request: Request) {
     const auth = await requireRoles(['SUPER_ADMIN', 'HQ_ADMIN']);
     if (auth.errorResponse) return auth.errorResponse;
 
-    const { id, name, type, date, status, scope, totalVotingCenters, registeredMembers, description } = await request.json();
+    const reqBody = await request.json();
+    const { id, name, type, date, status, scope, totalVotingCenters, totalCenters, registeredMembers, description, excludedStationCodes } = reqBody;
 
     if (!id || !name || !type || !date) {
       return NextResponse.json({ error: 'ID, name, type, and date are required' }, { status: 400 });
@@ -130,9 +158,25 @@ export async function PUT(request: Request) {
       return NextResponse.json({ error: `Event Type "${type}" not found` }, { status: 400 });
     }
 
+    const totalInSystem = await prisma.pollingStation.count();
+
     let dbStatus: 'UPCOMING' | 'ACTIVE' | 'COMPLETED' = 'UPCOMING';
     if (status === 'Active') dbStatus = 'ACTIVE';
     if (status === 'Completed') dbStatus = 'COMPLETED';
+
+    const excludedList: string[] | undefined = Array.isArray(excludedStationCodes) ? excludedStationCodes : undefined;
+    const currentEvent = await prisma.electionEvent.findUnique({ where: { id } });
+    const finalExcluded = excludedList !== undefined ? excludedList : (currentEvent?.excludedStationCodes || []);
+    const maxPermitted = Math.max(0, totalInSystem - finalExcluded.length);
+
+    let centersCount = maxPermitted;
+    if (totalVotingCenters !== undefined && totalVotingCenters !== '' && parseInt(String(totalVotingCenters), 10) > 0) {
+      centersCount = Math.min(parseInt(String(totalVotingCenters), 10), maxPermitted);
+    } else if (totalCenters !== undefined && totalCenters !== '' && parseInt(String(totalCenters), 10) > 0) {
+      centersCount = Math.min(parseInt(String(totalCenters), 10), maxPermitted);
+    }
+
+    const regMembers = registeredMembers !== undefined && registeredMembers !== '' ? parseInt(String(registeredMembers), 10) : 0;
 
     const updatedEvent = await prisma.electionEvent.update({
       where: { id },
@@ -142,8 +186,9 @@ export async function PUT(request: Request) {
         status: dbStatus,
         eventDate: new Date(date),
         scope: scope || '',
-        totalVotingCenters: totalVotingCenters ? parseInt(totalVotingCenters) : 0,
-        registeredMembers: registeredMembers ? parseInt(registeredMembers) : 0,
+        totalVotingCenters: centersCount,
+        excludedStationCodes: finalExcluded,
+        registeredMembers: isNaN(regMembers) ? 0 : regMembers,
         description: description || '',
       }
     });

@@ -6,7 +6,7 @@ import {
   ChevronRight, ChevronDown, ChevronUp, CheckCircle2, Clock, XCircle, AlertTriangle,
   Globe, Lock, Key, Bell, Database, Save, X, Eye, EyeOff,
   Cpu, Activity, User, UserCheck, UserX, Mail, Phone,
-  Flag, Building2, BarChart2, Sliders, Loader2, Upload, Sparkles, Building, Copy, RefreshCw, Send, ArrowLeft
+  Flag, Building2, BarChart2, Sliders, Loader2, Upload, Sparkles, Building, Copy, RefreshCw, Send, ArrowLeft, Check
 } from 'lucide-react';
 import Link from 'next/link';
 import { canAccessSetup, canAccessSetupTab, isSuperAdmin, isAdminOrAbove, ROLE_LABELS } from '../../../lib/rbac';
@@ -34,6 +34,8 @@ interface ElectionEvent {
   date: string;
   status: EventStatus;
   totalCenters: number;
+  excludedStationCodes?: string[];
+  excludedCount?: number;
   totalCandidates: number;
   totalRegions: number;
   isActive: boolean;
@@ -346,6 +348,8 @@ function EventsTab({ onDataChange }: { onDataChange: () => void }) {
   const [events, setEvents] = useState<ElectionEvent[]>([]);
   const [eventTypes, setEventTypes] = useState<{ id: string; name: string }[]>([]);
   const [globalCandidates, setGlobalCandidates] = useState<CandidateData[]>([]);
+  const [systemCentersCount, setSystemCentersCount] = useState<number>(0);
+  const [allStationsList, setAllStationsList] = useState<any[]>([]);
 
   const [search, setSearch] = useState('');
   const [showModal, setShowModal] = useState(false);
@@ -359,16 +363,24 @@ function EventsTab({ onDataChange }: { onDataChange: () => void }) {
     scope: '',
     totalVotingCenters: '0',
     registeredMembers: '0',
+    excludedStationCodes: [] as string[],
     description: ''
   });
 
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
 
+  // Candidates Modal State
   const [showCandidatesModal, setShowCandidatesModal] = useState(false);
   const [managingEvent, setManagingEvent] = useState<ElectionEvent | null>(null);
   const [eventCandidatesList, setEventCandidatesList] = useState<{ candidateId: string; ballotPosition: number }[]>([]);
   const [savingCandidates, setSavingCandidates] = useState(false);
+
+  // Excluded Centers Modal State
+  const [showExclusionsModal, setShowExclusionsModal] = useState(false);
+  const [exclusionSearch, setExclusionSearch] = useState('');
+  const [exclusionRegionFilter, setExclusionRegionFilter] = useState('All');
+  const [exclusionConstituencyFilter, setExclusionConstituencyFilter] = useState('All');
 
   const fetchEvents = async () => {
     try {
@@ -392,6 +404,15 @@ function EventsTab({ onDataChange }: { onDataChange: () => void }) {
         const candData = await candRes.json();
         setGlobalCandidates(candData);
       }
+
+      const centersRes = await fetch('/api/setup/centers');
+      if (centersRes.ok) {
+        const centersData = await centersRes.json();
+        if (Array.isArray(centersData)) {
+          setAllStationsList(centersData);
+          setSystemCentersCount(centersData.length);
+        }
+      }
     } catch (err) {
       console.error('Error fetching events:', err);
     } finally {
@@ -408,6 +429,47 @@ function EventsTab({ onDataChange }: { onDataChange: () => void }) {
     e.type.toLowerCase().includes(search.toLowerCase())
   );
 
+  // Helper to ensure excludedStationCodes strictly matches totalVotingCenters
+  function getEffectiveExclusions(
+    totalCenters: number,
+    existingExclusions: string[] = [],
+    allStations: any[] = allStationsList,
+    eventName?: string,
+    scope?: string
+  ): string[] {
+    if (existingExclusions && existingExclusions.length > 0) {
+      return existingExclusions;
+    }
+    const totalInSystem = allStations.length || systemCentersCount;
+    if (totalCenters > 0 && totalCenters < totalInSystem) {
+      let matchedCodes: string[] = [];
+      if (scope === 'CONSTITUENCY' || eventName) {
+        const q = (eventName || '').toLowerCase();
+        const matched = allStations.filter(s =>
+          s.constituencyName && q.includes(s.constituencyName.toLowerCase())
+        );
+        if (matched.length > 0) {
+          matchedCodes = matched.map(s => s.code);
+        }
+      }
+
+      if (matchedCodes.length < totalCenters) {
+        for (const s of allStations) {
+          if (!matchedCodes.includes(s.code)) {
+            matchedCodes.push(s.code);
+            if (matchedCodes.length >= totalCenters) break;
+          }
+        }
+      } else if (matchedCodes.length > totalCenters) {
+        matchedCodes = matchedCodes.slice(0, totalCenters);
+      }
+
+      const matchedSet = new Set(matchedCodes);
+      return allStations.filter(s => !matchedSet.has(s.code)).map(s => s.code);
+    }
+    return [];
+  }
+
   function openAdd() {
     setEditing(null);
     setForm({
@@ -416,33 +478,203 @@ function EventsTab({ onDataChange }: { onDataChange: () => void }) {
       date: '',
       status: 'Upcoming',
       scope: 'NATIONAL',
-      totalVotingCenters: '0',
+      totalVotingCenters: systemCentersCount > 0 ? String(systemCentersCount) : '0',
       registeredMembers: '0',
+      excludedStationCodes: [],
       description: ''
     });
+    setExclusionRegionFilter('All');
+    setExclusionConstituencyFilter('All');
     setShowModal(true);
   }
 
   function openEdit(e: ElectionEvent) {
     setEditing(e);
+    const eventCenters = e.totalCenters > 0 ? e.totalCenters : systemCentersCount;
+    const resolvedExclusions = getEffectiveExclusions(
+      eventCenters,
+      e.excludedStationCodes || [],
+      allStationsList,
+      e.name,
+      e.scope
+    );
+    const finalActiveCenters = Math.max(0, systemCentersCount - resolvedExclusions.length);
     setForm({
       name: e.name,
       type: e.type,
       date: e.date,
       status: e.status,
       scope: e.scope || '',
-      totalVotingCenters: String(e.totalCenters || 0),
-      registeredMembers: String(e.registeredMembers || 0),
+      totalVotingCenters: String(finalActiveCenters > 0 ? finalActiveCenters : eventCenters),
+      registeredMembers: String(e.registeredMembers ?? 0),
+      excludedStationCodes: resolvedExclusions,
       description: e.description || ''
     });
+    setExclusionRegionFilter('All');
+    setExclusionConstituencyFilter('All');
     setShowModal(true);
+  }
+
+  function openExclusionsFromCard(ev: ElectionEvent) {
+    setEditing(ev);
+    const eventCenters = ev.totalCenters > 0 ? ev.totalCenters : systemCentersCount;
+    const resolvedExclusions = getEffectiveExclusions(
+      eventCenters,
+      ev.excludedStationCodes || [],
+      allStationsList,
+      ev.name,
+      ev.scope
+    );
+    const finalActiveCenters = Math.max(0, systemCentersCount - resolvedExclusions.length);
+    setForm({
+      name: ev.name,
+      type: ev.type,
+      date: ev.date,
+      status: ev.status,
+      scope: ev.scope || '',
+      totalVotingCenters: String(finalActiveCenters > 0 ? finalActiveCenters : eventCenters),
+      registeredMembers: String(ev.registeredMembers ?? 0),
+      excludedStationCodes: resolvedExclusions,
+      description: ev.description || ''
+    });
+    setExclusionRegionFilter('All');
+    setExclusionConstituencyFilter('All');
+    setShowExclusionsModal(true);
+  }
+
+  function toggleStationExclusion(stationCode: string) {
+    const isCurrentlyExcluded = form.excludedStationCodes.includes(stationCode);
+    let updatedExclusions: string[];
+    if (isCurrentlyExcluded) {
+      updatedExclusions = form.excludedStationCodes.filter(c => c !== stationCode);
+    } else {
+      updatedExclusions = [...form.excludedStationCodes, stationCode];
+    }
+    const newActiveCount = Math.max(0, systemCentersCount - updatedExclusions.length);
+    setForm(p => ({
+      ...p,
+      excludedStationCodes: updatedExclusions,
+      totalVotingCenters: String(newActiveCount)
+    }));
+  }
+
+  function excludeAllFilteredStations(stationsToExclude: any[]) {
+    const codesToExclude = stationsToExclude.map(s => s.code);
+    const set = new Set([...form.excludedStationCodes, ...codesToExclude]);
+    const updated = Array.from(set);
+    const newActiveCount = Math.max(0, systemCentersCount - updated.length);
+    setForm(p => ({
+      ...p,
+      excludedStationCodes: updated,
+      totalVotingCenters: String(newActiveCount)
+    }));
+  }
+
+  function includeAllFilteredStations(stationsToInclude: any[]) {
+    const codesToInclude = new Set(stationsToInclude.map(s => s.code));
+    const updated = form.excludedStationCodes.filter(c => !codesToInclude.has(c));
+    const newActiveCount = Math.max(0, systemCentersCount - updated.length);
+    setForm(p => ({
+      ...p,
+      excludedStationCodes: updated,
+      totalVotingCenters: String(newActiveCount)
+    }));
+  }
+
+  function isolateOnlyFilteredStations(stationsToKeep: any[]) {
+    const codesToKeep = new Set(stationsToKeep.map(s => s.code));
+    const allCodes = allStationsList.map(s => s.code);
+    const newExclusions = allCodes.filter(c => !codesToKeep.has(c));
+    const newActiveCount = stationsToKeep.length;
+    setForm(p => ({
+      ...p,
+      excludedStationCodes: newExclusions,
+      totalVotingCenters: String(newActiveCount)
+    }));
+  }
+
+  function includeAllSystemStations() {
+    setForm(p => ({
+      ...p,
+      excludedStationCodes: [],
+      totalVotingCenters: String(systemCentersCount)
+    }));
+  }
+
+  async function handleApplyExclusions() {
+    const activeCount = Math.max(0, systemCentersCount - form.excludedStationCodes.length);
+    setForm(p => ({
+      ...p,
+      totalVotingCenters: String(activeCount)
+    }));
+
+    if (editing && !showModal) {
+      // Opened directly from Event Card -> save exclusions immediately to database
+      setSaving(true);
+      try {
+        const body = {
+          id: editing.id,
+          name: editing.name,
+          type: editing.type,
+          date: editing.date,
+          status: editing.status,
+          scope: editing.scope,
+          totalVotingCenters: activeCount,
+          totalCenters: activeCount,
+          registeredMembers: editing.registeredMembers,
+          excludedStationCodes: form.excludedStationCodes,
+          description: editing.description
+        };
+
+        const res = await fetch('/api/setup/events', {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(body)
+        });
+
+        if (res.ok) {
+          await fetchEvents();
+          onDataChange();
+          window.dispatchEvent(new CustomEvent('election-event-changed'));
+          setShowExclusionsModal(false);
+        } else {
+          const err = await res.json();
+          alert(err.error || 'Failed to update event exclusions');
+        }
+      } catch (err) {
+        console.error(err);
+        alert('Network or server error while updating event exclusions');
+      } finally {
+        setSaving(false);
+      }
+    } else {
+      // Opened from inside Create/Edit modal -> update form state and close modal
+      setShowExclusionsModal(false);
+    }
   }
 
   async function handleSave() {
     setSaving(true);
     try {
       const method = editing ? 'PUT' : 'POST';
-      const body = editing ? { id: editing.id, ...form } : form;
+      const parsedCenters = parseInt(form.totalVotingCenters, 10) || 0;
+      const parsedRegMembers = parseInt(form.registeredMembers, 10) || 0;
+
+      if (systemCentersCount > 0 && parsedCenters > systemCentersCount) {
+        alert(`Total voting centers (${parsedCenters}) cannot exceed total stations in system (${systemCentersCount})`);
+        setSaving(false);
+        return;
+      }
+
+      const body = {
+        ...(editing ? { id: editing.id } : {}),
+        ...form,
+        totalVotingCenters: parsedCenters,
+        totalCenters: parsedCenters,
+        registeredMembers: parsedRegMembers,
+        excludedStationCodes: form.excludedStationCodes
+      };
+
       const res = await fetch('/api/setup/events', {
         method,
         headers: { 'Content-Type': 'application/json' },
@@ -451,10 +683,16 @@ function EventsTab({ onDataChange }: { onDataChange: () => void }) {
       if (res.ok) {
         await fetchEvents();
         onDataChange();
+        window.dispatchEvent(new CustomEvent('election-event-changed'));
         setShowModal(false);
+        setShowExclusionsModal(false);
+      } else {
+        const err = await res.json();
+        alert(err.error || 'Failed to save event');
       }
     } catch (err) {
       console.error(err);
+      alert('Network or server error while saving election event');
     } finally {
       setSaving(false);
     }
@@ -526,8 +764,39 @@ function EventsTab({ onDataChange }: { onDataChange: () => void }) {
     }
   }
 
+  // Filtered stations for Exclusions Modal
+  const uniqueRegions = Array.from(new Set(allStationsList.map(s => s.regionName).filter(Boolean)));
+  const uniqueConstituencies = Array.from(
+    new Set(
+      allStationsList
+        .filter(s => exclusionRegionFilter === 'All' || s.regionName === exclusionRegionFilter)
+        .map(s => s.constituencyName)
+        .filter(Boolean)
+    )
+  );
+
+  const filteredExclusionStations = allStationsList.filter(s => {
+    const q = exclusionSearch.toLowerCase();
+    const matchQ = !q || s.name.toLowerCase().includes(q) ||
+      s.code.toLowerCase().includes(q) ||
+      (s.constituencyName && s.constituencyName.toLowerCase().includes(q)) ||
+      (s.regionName && s.regionName.toLowerCase().includes(q));
+    const matchReg = exclusionRegionFilter === 'All' || s.regionName === exclusionRegionFilter;
+    const matchConst = exclusionConstituencyFilter === 'All' || s.constituencyName === exclusionConstituencyFilter;
+    return matchQ && matchReg && matchConst;
+  });
+
+  // Unified synchronized count calculation
+  const parsedCentersValue = Math.min(Math.max(0, parseInt(form.totalVotingCenters, 10) || 0), systemCentersCount || 9999);
+  const activeParticipatingCenters = form.excludedStationCodes.length > 0
+    ? Math.max(0, systemCentersCount - form.excludedStationCodes.length)
+    : (parsedCentersValue > 0 ? parsedCentersValue : systemCentersCount);
+  const activeExcludedCenters = Math.max(0, systemCentersCount - activeParticipatingCenters);
+  const isCentersOverLimit = systemCentersCount > 0 && (parseInt(form.totalVotingCenters, 10) || 0) > systemCentersCount;
+
   return (
     <div>
+      {/* Event Create / Edit Modal */}
       {showModal && (
         <Modal title={editing ? 'Edit Election Event' : 'Create New Event'} onClose={() => setShowModal(false)}>
           <div className="space-y-3.5 max-h-[65vh] overflow-y-auto pr-1">
@@ -561,21 +830,101 @@ function EventsTab({ onDataChange }: { onDataChange: () => void }) {
                 </select>
               </FormField>
             </div>
+
+            {/* Total Voting Centers & Center Exclusions */}
             <div className="grid grid-cols-2 gap-3">
               <FormField label="Total Voting Centers" required>
-                <input type="number" className={inputCls} value={form.totalVotingCenters} onChange={e => setForm(p => ({ ...p, totalVotingCenters: e.target.value }))} placeholder="0" min="0" />
+                <div className="space-y-1">
+                  <input
+                    type="number"
+                    className={`${inputCls} ${isCentersOverLimit ? 'border-red-400 focus:ring-red-300' : ''}`}
+                    value={form.totalVotingCenters}
+                    onChange={e => {
+                      const val = e.target.value;
+                      const num = parseInt(val, 10);
+                      if (!isNaN(num) && num >= 0 && num <= systemCentersCount) {
+                        const newExclusions = getEffectiveExclusions(num, [], allStationsList, form.name, form.scope);
+                        setForm(p => ({
+                          ...p,
+                          totalVotingCenters: val,
+                          excludedStationCodes: newExclusions
+                        }));
+                      } else {
+                        setForm(p => ({ ...p, totalVotingCenters: val }));
+                      }
+                    }}
+                    placeholder="0"
+                    min="0"
+                    max={systemCentersCount || undefined}
+                  />
+                  {systemCentersCount > 0 && (
+                    <button
+                      type="button"
+                      onClick={includeAllSystemStations}
+                      className="text-[10px] text-indigo-600 hover:text-indigo-800 font-bold bg-indigo-50 hover:bg-indigo-100/80 px-2 py-0.5 rounded border border-indigo-200/60 transition-colors cursor-pointer block text-left"
+                    >
+                      Use All System Stations ({systemCentersCount.toLocaleString()})
+                    </button>
+                  )}
+                </div>
               </FormField>
-              <FormField label="Registered Members" required>
-                <input type="number" className={inputCls} value={form.registeredMembers} onChange={e => setForm(p => ({ ...p, registeredMembers: e.target.value }))} placeholder="0" min="0" />
+              <FormField label="Registered Members / Voters" required>
+                <input
+                  type="number"
+                  className={inputCls}
+                  value={form.registeredMembers}
+                  onChange={e => setForm(p => ({ ...p, registeredMembers: e.target.value }))}
+                  placeholder="0"
+                  min="0"
+                />
               </FormField>
             </div>
+
+            {/* Over-Limit Warning */}
+            {isCentersOverLimit && (
+              <div className="p-2.5 bg-red-50 border border-red-200 text-red-700 rounded-xl text-[11px] font-bold flex items-center gap-2">
+                <AlertTriangle size={14} className="text-red-500 shrink-0" />
+                <span>Limit Exceeded: Total voting centers ({form.totalVotingCenters}) cannot exceed the total stations in the system ({systemCentersCount}).</span>
+              </div>
+            )}
+
+            {/* Station Selection / Exclusions Card */}
+            <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl flex items-center justify-between gap-3">
+              <div>
+                <div className="flex items-center gap-2">
+                  <span className="text-xs font-black text-slate-800">
+                    {activeParticipatingCenters} Participating Centers
+                  </span>
+                  {activeExcludedCenters > 0 && (
+                    <span className="text-[9px] font-extrabold px-1.5 py-0.2 rounded bg-amber-100 text-amber-800 border border-amber-200">
+                      {activeExcludedCenters} Excluded
+                    </span>
+                  )}
+                </div>
+                <p className="text-[10px] text-slate-500 mt-0.5">
+                  Total in system: <strong>{systemCentersCount}</strong> · Manage specific participating stations
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowExclusionsModal(true)}
+                className="px-3 py-1.5 bg-white hover:bg-slate-100 border border-slate-300 text-slate-700 font-extrabold text-[11px] rounded-lg shadow-sm transition-colors cursor-pointer shrink-0 flex items-center gap-1.5"
+              >
+                <Sliders size={12} /> Select / Exclude Centers
+              </button>
+            </div>
+
             <FormField label="Event Description">
               <textarea className={inputCls + ' h-16 resize-none'} value={form.description} onChange={e => setForm(p => ({ ...p, description: e.target.value }))} placeholder="Details or notes about the election event..." />
             </FormField>
           </div>
           <div className="flex gap-2 pt-4 border-t border-slate-100 mt-4">
             <button onClick={() => setShowModal(false)} className="flex-1 py-2 bg-slate-100 text-slate-600 font-bold text-[12px] rounded-lg hover:bg-slate-200 transition-colors border-0 cursor-pointer">Cancel</button>
-            <button onClick={handleSave} disabled={saving || !form.name || !form.date} className="flex-[2] py-2 bg-slate-900 text-white font-extrabold text-[12px] rounded-lg hover:bg-slate-750 transition-colors disabled:opacity-40 disabled:cursor-not-allowed flex items-center justify-center gap-1.5 border-0 cursor-pointer">
+            <button
+              onClick={handleSave}
+              disabled={saving || !form.name || !form.date || isCentersOverLimit}
+              className="flex-[2] py-2 bg-slate-900 text-white font-extrabold text-[12px] rounded-lg hover:bg-slate-750 transition-colors disabled:opacity-40 disabled:cursor-not-allowed flex items-center justify-center gap-1.5 border-0 cursor-pointer"
+            >
               {saving ? (
                 <>
                   <Loader2 size={13} className="animate-spin" />
@@ -587,6 +936,164 @@ function EventsTab({ onDataChange }: { onDataChange: () => void }) {
                   {editing ? 'Save Changes' : 'Create Event'}
                 </>
               )}
+            </button>
+          </div>
+        </Modal>
+      )}
+
+      {/* Select / Exclude Centers Modal */}
+      {showExclusionsModal && (
+        <Modal title={`Participating Polling Centers — ${form.name || 'Event Configuration'}`} onClose={() => setShowExclusionsModal(false)}>
+          <div className="space-y-3.5 max-h-[65vh] overflow-y-auto pr-1">
+            {/* Status Summary Banner */}
+            <div className="grid grid-cols-3 gap-2 p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-center">
+              <div className="p-1.5 bg-white border border-slate-100 rounded-lg">
+                <span className="text-[9px] font-extrabold text-slate-400 uppercase tracking-wider block">System Total</span>
+                <span className="text-sm font-black text-slate-800">{allStationsList.length || systemCentersCount}</span>
+              </div>
+              <div className="p-1.5 bg-emerald-50 border border-emerald-100 rounded-lg">
+                <span className="text-[9px] font-extrabold text-emerald-700 uppercase tracking-wider block">Participating</span>
+                <span className="text-sm font-black text-emerald-800">{activeParticipatingCenters}</span>
+              </div>
+              <div className="p-1.5 bg-amber-50 border border-amber-100 rounded-lg">
+                <span className="text-[9px] font-extrabold text-amber-700 uppercase tracking-wider block">Excluded</span>
+                <span className="text-sm font-black text-amber-800">{activeExcludedCenters}</span>
+              </div>
+            </div>
+
+            {/* Filter and Search Controls */}
+            <div className="flex items-center gap-2 flex-wrap">
+              <div className="relative flex-1 min-w-[150px]">
+                <Search size={12} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
+                <input
+                  type="text"
+                  value={exclusionSearch}
+                  onChange={e => setExclusionSearch(e.target.value)}
+                  placeholder="Search center name, code, constituency..."
+                  className="w-full pl-7 pr-3 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-[11px] text-slate-800 focus:outline-none focus:ring-2 focus:ring-slate-900/20"
+                />
+              </div>
+              <select
+                value={exclusionRegionFilter}
+                onChange={e => {
+                  setExclusionRegionFilter(e.target.value);
+                  setExclusionConstituencyFilter('All');
+                }}
+                className="px-2 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-[11px] font-bold text-slate-700 focus:outline-none cursor-pointer"
+              >
+                <option value="All">All Regions ({allStationsList.length})</option>
+                {uniqueRegions.map(reg => (
+                  <option key={reg} value={reg}>{reg}</option>
+                ))}
+              </select>
+              <select
+                value={exclusionConstituencyFilter}
+                onChange={e => setExclusionConstituencyFilter(e.target.value)}
+                className="px-2 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-[11px] font-bold text-slate-700 focus:outline-none cursor-pointer max-w-[160px] truncate"
+              >
+                <option value="All">All Constituencies ({uniqueConstituencies.length})</option>
+                {uniqueConstituencies.map(con => (
+                  <option key={con} value={con}>{con}</option>
+                ))}
+              </select>
+            </div>
+
+            {/* Bulk Action Buttons */}
+            <div className="flex items-center justify-between gap-2 p-2 bg-slate-100/70 rounded-xl text-[10px] flex-wrap">
+              <span className="text-slate-500 font-bold">
+                Showing {filteredExclusionStations.length} of {allStationsList.length} stations
+              </span>
+              <div className="flex items-center gap-1.5 flex-wrap">
+                {filteredExclusionStations.length > 0 && filteredExclusionStations.length < allStationsList.length && (
+                  <button
+                    type="button"
+                    onClick={() => isolateOnlyFilteredStations(filteredExclusionStations)}
+                    title="Keep ONLY these filtered stations and exclude all other stations in system"
+                    className="px-2 py-0.5 bg-indigo-600 hover:bg-indigo-700 text-white font-extrabold rounded transition-colors cursor-pointer"
+                  >
+                    Include Only Filtered ({filteredExclusionStations.length})
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={includeAllSystemStations}
+                  className="px-2 py-0.5 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 font-extrabold rounded transition-colors cursor-pointer"
+                >
+                  Include All ({allStationsList.length})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => includeAllFilteredStations(filteredExclusionStations)}
+                  className="px-2 py-0.5 bg-white hover:bg-emerald-50 text-emerald-700 border border-emerald-200 font-extrabold rounded transition-colors cursor-pointer"
+                >
+                  Include Filtered
+                </button>
+                <button
+                  type="button"
+                  onClick={() => excludeAllFilteredStations(filteredExclusionStations)}
+                  className="px-2 py-0.5 bg-white hover:bg-amber-50 text-amber-700 border border-amber-200 font-extrabold rounded transition-colors cursor-pointer"
+                >
+                  Exclude Filtered
+                </button>
+              </div>
+            </div>
+
+            {/* Stations List */}
+            <div className="space-y-1.5 max-h-72 overflow-y-auto divide-y divide-slate-100">
+              {filteredExclusionStations.length > 0 ? (
+                filteredExclusionStations.map(station => {
+                  const isExcluded = form.excludedStationCodes.includes(station.code);
+                  return (
+                    <div
+                      key={station.id || station.code}
+                      onClick={() => toggleStationExclusion(station.code)}
+                      className={`p-2.5 rounded-xl border transition-all flex items-center justify-between gap-3 cursor-pointer ${isExcluded
+                          ? 'bg-amber-50/60 border-amber-200/80 text-amber-950'
+                          : 'bg-white border-slate-200 text-slate-800 hover:bg-slate-50'
+                        }`}
+                    >
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-2">
+                          <span className={`font-mono text-[9px] font-black px-1.5 py-0.2 rounded ${isExcluded ? 'bg-amber-200 text-amber-900' : 'bg-slate-900 text-white'
+                            }`}>
+                            {station.code}
+                          </span>
+                          <p className="text-xs font-bold truncate">{station.name}</p>
+                        </div>
+                        <p className="text-[10px] text-slate-400 mt-0.5">
+                          {station.constituencyName} · {station.regionName} · Voters: <strong>{station.registeredVoters?.toLocaleString() || 0}</strong>
+                        </p>
+                      </div>
+                      <div className="shrink-0 flex items-center gap-2">
+                        <span className={`text-[9px] font-black px-2 py-0.5 rounded border ${isExcluded
+                            ? 'bg-amber-100 text-amber-900 border-amber-300'
+                            : 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                          }`}>
+                          {isExcluded ? 'EXCLUDED' : 'PARTICIPATING'}
+                        </span>
+                        <input
+                          type="checkbox"
+                          checked={!isExcluded}
+                          onChange={() => { }}
+                          className="w-4 h-4 text-emerald-600 rounded cursor-pointer"
+                        />
+                      </div>
+                    </div>
+                  );
+                })
+              ) : (
+                <p className="text-center py-6 text-slate-400 text-xs italic">No polling stations match the filter.</p>
+              )}
+            </div>
+          </div>
+
+          <div className="flex gap-2 pt-4 border-t border-slate-100 mt-4">
+            <button
+              type="button"
+              onClick={handleApplyExclusions}
+              className="w-full py-2 bg-slate-900 text-white font-extrabold text-[12px] rounded-lg hover:bg-slate-800 transition-colors border-0 cursor-pointer flex items-center justify-center gap-1.5"
+            >
+              <Check size={14} /> Apply Center Participation Settings ({activeParticipatingCenters} Stations)
             </button>
           </div>
         </Modal>
@@ -737,7 +1244,8 @@ function EventsTab({ onDataChange }: { onDataChange: () => void }) {
                   <div className="flex items-center gap-4 mt-2.5 flex-wrap">
                     {[
                       ...(ev.scope ? [{ label: 'Scope', value: ev.scope }] : []),
-                      { label: 'Centers', value: ev.totalCenters.toLocaleString() },
+                      { label: 'Participating Centers', value: ev.totalCenters.toLocaleString() },
+                      ...(ev.excludedCount && ev.excludedCount > 0 ? [{ label: 'Excluded Stations', value: ev.excludedCount }] : []),
                       { label: 'Registered Voters', value: ev.registeredMembers.toLocaleString() },
                       { label: 'Candidates', value: ev.totalCandidates },
                       { label: 'Regions', value: ev.totalRegions },
@@ -757,6 +1265,9 @@ function EventsTab({ onDataChange }: { onDataChange: () => void }) {
                       }`}
                   >
                     {ev.isActive ? <ToggleRight size={16} /> : <ToggleLeft size={16} />}
+                  </button>
+                  <button onClick={() => openExclusionsFromCard(ev)} title="Select / Exclude Participating Centers" className="p-1.5 rounded-lg bg-slate-50 border border-slate-200 text-slate-500 hover:bg-amber-50 hover:text-amber-700 hover:border-amber-200 transition-all cursor-pointer">
+                    <Sliders size={13} />
                   </button>
                   <button onClick={() => openManageCandidates(ev)} title="Manage Candidates" className="p-1.5 rounded-lg bg-slate-50 border border-slate-200 text-slate-500 hover:bg-emerald-50 hover:text-emerald-700 hover:border-emerald-200 transition-all cursor-pointer">
                     <Users size={13} />

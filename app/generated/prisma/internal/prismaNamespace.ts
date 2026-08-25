@@ -1604,6 +1604,7 @@ export const ElectionEventScalarFieldEnum = {
   eventDate: 'eventDate',
   registeredMembers: 'registeredMembers',
   totalVotingCenters: 'totalVotingCenters',
+  excludedStationCodes: 'excludedStationCodes',
   description: 'description',
   createdAt: 'createdAt',
   updatedAt: 'updatedAt'
