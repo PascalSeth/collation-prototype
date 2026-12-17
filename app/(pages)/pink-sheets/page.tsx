@@ -417,38 +417,11 @@ export default function PinkSheetsPage() {
       setErrorMsg('Please select a voting centre.');
       return;
     }
-    if (!isSupervisor && !agentPassword) {
-      setErrorMsg('Please enter your account password to authorize this submission.');
-      return;
-    }
-    if (isRevisionMode && !revisionReason.trim()) {
-      setErrorMsg('A mandatory reason is required to revise an existing pink sheet.');
-      return;
-    }
 
     setSubmitting(true);
     setErrorMsg('');
 
     try {
-      let uploadedUrl = '';
-      if (selectedFile) {
-        setUploadingImage(true);
-        const fd = new FormData();
-        fd.append('file', selectedFile);
-        fd.append('folder', 'pink-sheets');
-        const upRes = await fetch('/api/upload', { method: 'POST', body: fd });
-        setUploadingImage(false);
-
-        if (!upRes.ok) {
-          const upErr = await upRes.json().catch(() => ({}));
-          setErrorMsg(upErr.error || 'Failed to upload pink sheet photo.');
-          setSubmitting(false);
-          return;
-        }
-        const upJson = await upRes.json();
-        uploadedUrl = upJson.url || '';
-      }
-
       const res = await fetch('/api/pink-sheets', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -458,9 +431,8 @@ export default function PinkSheetsPage() {
           submittedById: userProfile?.id,
           rejectedVotes: rejectedVotes || 0,
           votes: candidateVotes,
-          agentPassword: isSupervisor ? undefined : agentPassword,
-          revisionReason: isRevisionMode ? revisionReason.trim() : undefined,
-          imageUrls: uploadedUrl ? [uploadedUrl] : [],
+          revisionReason: isRevisionMode ? revisionReason.trim() || undefined : undefined,
+          imageUrls: [],
         }),
       });
 
@@ -678,7 +650,7 @@ export default function PinkSheetsPage() {
                 sheet && st.registeredVoters > 0
                   ? Math.min(100, Math.round((sheet.totalCast / st.registeredVoters) * 100))
                   : 0;
-              const isLockedForUser = sheet?.status === 'VERIFIED' && !isSupervisor;
+              const isLockedForUser = false;
 
               return (
                 <div
@@ -847,7 +819,7 @@ export default function PinkSheetsPage() {
                   .filter((c) => c.v > 0)
                   .sort((a, b) => b.v - a.v)
                   .slice(0, 3);
-                const isLockedForUser = ps.status === 'VERIFIED' && !isSupervisor;
+                const isLockedForUser = false;
 
                 return (
                   <div
@@ -1308,90 +1280,18 @@ export default function PinkSheetsPage() {
                 </div>
               </div>
 
-              {/* 3. Physical Pink Sheet Photo Proof */}
-              <div className="space-y-1.5">
-                <label className="block text-[10px] font-extrabold text-slate-500 uppercase tracking-wider">
-                  3. Signed Pink Sheet Photo (Proof)
-                </label>
-
-                {previewUrl ? (
-                  <div className="relative rounded-xl border border-emerald-200 overflow-hidden bg-slate-900/5 p-2 flex items-center gap-3">
-                    <img
-                      src={previewUrl}
-                      alt="Pink sheet preview"
-                      className="w-20 h-20 object-cover rounded-lg border border-slate-200 shrink-0"
-                    />
-                    <div className="min-w-0 flex-1">
-                      <p className="text-xs font-bold text-slate-800 truncate">{selectedFile?.name}</p>
-                      <p className="text-[10px] text-emerald-700 font-semibold mt-0.5">
-                        Ready to upload with submission
-                      </p>
-                      <button
-                        type="button"
-                        onClick={clearSelectedFile}
-                        className="mt-1.5 text-[10px] font-bold text-red-600 hover:underline border-0 bg-transparent p-0 cursor-pointer"
-                      >
-                        Remove photo
-                      </button>
-                    </div>
-                  </div>
-                ) : (
-                  <label className="flex items-center justify-center gap-2 p-3 border border-dashed border-slate-300 hover:border-emerald-500 bg-slate-50/70 hover:bg-emerald-50/30 rounded-xl cursor-pointer transition-colors">
-                    <Camera size={15} className="text-slate-500" />
-                    <span className="text-[11px] font-bold text-slate-600">
-                      Tap to snap or upload signed pink sheet photo
-                    </span>
-                    <input
-                      type="file"
-                      accept="image/*"
-                      capture="environment"
-                      onChange={handleFileChange}
-                      className="hidden"
-                    />
-                  </label>
-                )}
-              </div>
-
-              {/* 4. Mandatory Revision Reason (if revising) */}
+              {/* Optional Revision Note (if revising) */}
               {isRevisionMode && (
                 <div className="space-y-1">
-                  <label className="block text-[10px] font-extrabold text-amber-800 uppercase tracking-wider">
-                    Mandatory Revision Reason *
+                  <label className="block text-[10px] font-extrabold text-slate-500 uppercase tracking-wider">
+                    Revision Note (Optional)
                   </label>
                   <textarea
                     rows={2}
                     value={revisionReason}
                     onChange={(e) => setRevisionReason(e.target.value)}
-                    placeholder="Explain why these figures are being corrected (e.g., Recount verified with Presiding Officer)"
-                    className="w-full p-2 bg-amber-50/40 border border-amber-300 rounded-xl text-xs text-slate-800 focus:outline-none focus:ring-1 focus:ring-amber-500"
-                    required
-                  />
-                </div>
-              )}
-
-              {/* 5. Authorization */}
-              {isSupervisor ? (
-                <div className="px-3 py-2 bg-emerald-50/70 border border-emerald-200 rounded-xl flex items-center justify-between gap-2 text-[11px]">
-                  <div className="flex items-center gap-1.5 text-emerald-900 font-bold">
-                    <ShieldCheck size={14} className="text-emerald-600 shrink-0" />
-                    <span>Direct {ROLE_LABELS[userProfile?.role || ''] || 'Supervisor'} Authorization</span>
-                  </div>
-                  <span className="text-[9px] font-extrabold uppercase text-emerald-700 bg-emerald-100 px-1.5 py-0.5 rounded">
-                    Bypassed
-                  </span>
-                </div>
-              ) : (
-                <div className="space-y-1">
-                  <label className="block text-[10px] font-extrabold text-slate-600 uppercase tracking-wider flex items-center gap-1">
-                    <Key size={10} /> Confirm Account Password *
-                  </label>
-                  <input
-                    type="password"
-                    value={agentPassword}
-                    onChange={(e) => setAgentPassword(e.target.value)}
-                    placeholder="Enter your login password"
-                    className="w-full h-9 px-3 bg-white border border-slate-200 rounded-xl text-xs font-semibold text-slate-800 focus:outline-none focus:ring-1 focus:ring-emerald-600/40"
-                    required
+                    placeholder="Optional note for audit trail (e.g., Recount verified)"
+                    className="w-full p-2 bg-slate-50/70 border border-slate-200 rounded-xl text-xs text-slate-800 focus:outline-none focus:ring-1 focus:ring-emerald-600/40"
                   />
                 </div>
               )}
@@ -1409,24 +1309,18 @@ export default function PinkSheetsPage() {
               <button
                 type="button"
                 onClick={handleSubmitPinkSheet}
-                disabled={
-                  submitting ||
-                  uploadingImage ||
-                  !selectedStation?.code ||
-                  (!isSupervisor && !agentPassword) ||
-                  (isRevisionMode && !revisionReason.trim())
-                }
+                disabled={submitting || !selectedStation?.code}
                 className="flex-1 py-2 bg-emerald-800 hover:bg-emerald-900 text-white text-xs font-extrabold rounded-xl disabled:opacity-40 transition-colors border-0 cursor-pointer flex items-center justify-center gap-1.5"
               >
-                {submitting || uploadingImage ? (
+                {submitting ? (
                   <>
                     <Loader2 size={13} className="animate-spin" />
-                    <span>{uploadingImage ? 'Uploading photo...' : 'Saving pink sheet...'}</span>
+                    <span>Saving results...</span>
                   </>
                 ) : isRevisionMode ? (
-                  'Save Revision & Audit Log'
+                  'Save Updated Results'
                 ) : (
-                  'Submit Pink Sheet'
+                  'Save Results'
                 )}
               </button>
             </div>

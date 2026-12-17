@@ -173,28 +173,6 @@ export async function POST(request: Request) {
 
     const isFieldRole = currentUser && (currentUser.role === 'COLLATION_AGENT' || currentUser.role === 'POLLING_OBSERVER');
 
-    // Verify account password for field agent/observer submissions
-    if (isFieldRole) {
-      const suppliedPassword = typeof agentPassword === 'string' ? agentPassword : '';
-      if (!suppliedPassword) {
-        return NextResponse.json({ error: 'Account password is required to authorize submission.' }, { status: 400 });
-      }
-      const credentials = await prisma.user.findUnique({
-        where: { id: currentUser.id },
-        select: { passwordHash: true, plainPassword: true, pinHash: true },
-      });
-      const hashedInput = await hashPassword(suppliedPassword);
-      const hasConfiguredPassword = Boolean(credentials?.passwordHash || credentials?.plainPassword);
-      const isPasswordValid =
-        (credentials?.passwordHash && hashedInput === credentials.passwordHash) ||
-        (credentials?.plainPassword && suppliedPassword === credentials.plainPassword) ||
-        (!hasConfiguredPassword && credentials?.pinHash && hashedInput === credentials.pinHash);
-
-      if (!isPasswordValid) {
-        return NextResponse.json({ error: 'Invalid account password. Submission not authorized.' }, { status: 401 });
-      }
-    }
-
     // Auto-bind allocated station for field observers & collation agents if allocated
     let targetStationCode = stationCode;
     if (isFieldRole && currentUser.assignedStation?.code) {
@@ -313,31 +291,11 @@ export async function POST(request: Request) {
     });
 
     if (existingPinkSheet) {
-      // Lock verified statements against field-agent overwrites
-      if (existingPinkSheet.status === 'VERIFIED' && isFieldRole) {
-        return NextResponse.json(
-          { error: `Statement for ${station.name} (${station.code}) has already been verified and locked. Contact a supervisor to amend it.` },
-          { status: 403 }
-        );
-      }
-
-      if (!revisionReason || !String(revisionReason).trim()) {
-        return NextResponse.json(
-          {
-            error: `A pink sheet already exists for ${station.name} (${station.code}). Please provide a mandatory reason for revising these figures.`,
-            isDuplicate: true,
-          },
-          { status: 400 }
-        );
-      }
-
       const mergedImages = Array.from(new Set([...(existingPinkSheet.imageUrls || []), ...incomingImages]));
-      if (settingsMap.get('requirePhotoUpload') === 'true' && mergedImages.length === 0) {
-        return NextResponse.json(
-          { error: 'Photo evidence of the signed physical pink sheet is required by system policy.' },
-          { status: 400 }
-        );
-      }
+      const effectiveRevisionReason =
+        revisionReason && String(revisionReason).trim()
+          ? String(revisionReason).trim()
+          : 'Updated vote counts';
 
       const previousVotesMap: Record<string, number> = {};
       existingPinkSheet.voteResults.forEach((vr) => {
@@ -352,7 +310,7 @@ export async function POST(request: Request) {
           validVotes: val,
           overVotingFlag,
           imageUrls: mergedImages,
-          status: overVotingFlag ? 'REJECTED' : 'PENDING',
+          status: overVotingFlag ? 'REJECTED' : 'VERIFIED',
           updatedAt: new Date(),
         },
       });
@@ -394,7 +352,7 @@ export async function POST(request: Request) {
           actionLabel: overVotingFlag ? 'Over-Voting Flagged' : 'Correction',
           targetEntity: 'PinkSheet',
           targetId: `${station.name} (${station.code})`,
-          reason: String(revisionReason).trim(),
+          reason: effectiveRevisionReason,
           beforeValue: JSON.stringify(previousVotesMap),
           afterValue: JSON.stringify(normalizedVotesByCode),
         },
@@ -410,14 +368,7 @@ export async function POST(request: Request) {
       });
     }
 
-    // New Pink Sheet Submission
-    if (settingsMap.get('requirePhotoUpload') === 'true' && incomingImages.length === 0) {
-      return NextResponse.json(
-        { error: 'Photo evidence of the signed physical pink sheet is required by system policy.' },
-        { status: 400 }
-      );
-    }
-
+    // New Pink Sheet Submission (direct entry — no photo or supervisor approval required)
     const newPinkSheet = await prisma.pinkSheet.create({
       data: {
         eventId: targetEventId,
@@ -429,7 +380,7 @@ export async function POST(request: Request) {
         overVotingFlag,
         imageUrls: incomingImages,
         submissionMethod: submissionMethod || 'APP',
-        status: overVotingFlag ? 'REJECTED' : 'PENDING',
+        status: overVotingFlag ? 'REJECTED' : 'VERIFIED',
       },
     });
 
@@ -476,7 +427,7 @@ export async function POST(request: Request) {
       overVoting: overVotingFlag,
       message: overVotingFlag
         ? 'Pink sheet recorded and automatically flagged for over-voting.'
-        : 'Pink sheet submitted cleanly and queued for supervisor verification.',
+        : 'Results recorded and verified immediately.',
     });
   } catch (error) {
     console.error('Error creating/updating pink sheet:', error);
