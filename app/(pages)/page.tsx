@@ -3,7 +3,6 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import Link from 'next/link';
 import {
-  FileText,
   RefreshCw,
   Loader2,
   AlertTriangle,
@@ -11,15 +10,20 @@ import {
   ChevronRight,
   Plus,
   Users,
-  MapPin,
-  ArrowUpRight,
-  TrendingUp,
   CheckCircle2,
   Clock,
+  ArrowUpRight,
+  FileText,
 } from 'lucide-react';
 import NationalPieChart, { CandidateAvatar } from '../../components/NationalPieChart';
+import GhanaRegionalMap from '../../components/GhanaRegionalMap';
 import { useEvent } from '../../lib/EventContext';
-import { FOCUS_CANDIDATE, isFocusCandidate, formatOrdinal, getFocusCandidatePhotoUrl } from '../../lib/focusCandidate';
+import {
+  FOCUS_CANDIDATE,
+  isFocusCandidate,
+  formatOrdinal,
+  getFocusCandidatePhotoUrl,
+} from '../../lib/focusCandidate';
 
 interface CandidateDash {
   id: string;
@@ -101,41 +105,80 @@ interface FocusSummaryDash {
   totalAlbumVoters: number;
 }
 
-function RadialRing({ pct, size = 58 }: { pct: number; size?: number }) {
-  const stroke = 4.5;
-  const r = (size - stroke) / 2;
-  const circ = 2 * Math.PI * r;
-  const offset = circ - (Math.min(100, Math.max(0, pct)) / 100) * circ;
-  return (
-    <div className="relative inline-flex items-center justify-center shrink-0" style={{ width: size, height: size }}>
-      <svg width={size} height={size} className="-rotate-90">
-        <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="rgba(255,255,255,0.12)" strokeWidth={stroke} />
-        <circle
-          cx={size / 2}
-          cy={size / 2}
-          r={r}
-          fill="none"
-          stroke="#fbbf24"
-          strokeWidth={stroke}
-          strokeLinecap="round"
-          strokeDasharray={circ}
-          strokeDashoffset={offset}
-          className="transition-all duration-700"
-        />
-      </svg>
-      <span className="absolute text-[11px] font-black text-white tabular-nums">{pct}%</span>
-    </div>
-  );
+// Consistent position-based colors: 1st = Green, 2nd = Gold/Amber, 3rd = Blue, 4th+ = Slate
+function getPositionTheme(rank: number | null | undefined) {
+  if (rank === 1) {
+    return {
+      barHex: '#059669',
+      pill: 'bg-emerald-50 text-emerald-800 border-emerald-200',
+      dot: 'bg-emerald-600',
+      rankBadge: 'bg-emerald-600 text-white',
+      softBadge: 'bg-emerald-50 text-emerald-700',
+    };
+  }
+  if (rank === 2) {
+    return {
+      barHex: '#f59e0b',
+      pill: 'bg-amber-50 text-amber-800 border-amber-200',
+      dot: 'bg-amber-500',
+      rankBadge: 'bg-amber-500 text-white',
+      softBadge: 'bg-amber-50 text-amber-700',
+    };
+  }
+  if (rank === 3) {
+    return {
+      barHex: '#2563eb',
+      pill: 'bg-blue-50 text-blue-800 border-blue-200',
+      dot: 'bg-blue-600',
+      rankBadge: 'bg-blue-600 text-white',
+      softBadge: 'bg-blue-50 text-blue-700',
+    };
+  }
+  return {
+    barHex: '#94a3b8',
+    pill: 'bg-slate-100 text-slate-700 border-slate-200',
+    dot: 'bg-slate-500',
+    rankBadge: 'bg-slate-200 text-slate-600',
+    softBadge: 'bg-slate-100 text-slate-600',
+  };
 }
+
+// Official Word-doc order for the 16 regions
+const REGION_DOC_ORDER: Record<string, number> = {
+  AHA: 1,
+  ASH: 2,
+  BOE: 3,
+  BON: 4,
+  CEN: 5,
+  EAS: 6,
+  GAR: 7,
+  NES: 8,
+  NOR: 9,
+  OTI: 10,
+  SAV: 11,
+  UPE: 12,
+  UPW: 13,
+  VOL: 14,
+  WNO: 15,
+  WES: 16,
+};
 
 export default function OverviewDashboardPage() {
   const { selectedEvent } = useEvent();
-  const [activityTab, setActivityTab] = useState<'incidents' | 'audit'>('incidents');
+  const [mainTab, setMainTab] = useState<'race' | 'regions' | 'field'>('race');
+  const [feedTab, setFeedTab] = useState<'returns' | 'alerts'>('returns');
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
 
   const [data, setData] = useState<{
-    event: { id: string; name: string; date: string; type: string; totalVotingCenters: number; registeredMembers: number } | null;
+    event: {
+      id: string;
+      name: string;
+      date: string;
+      type: string;
+      totalVotingCenters: number;
+      registeredMembers: number;
+    } | null;
     candidates: CandidateDash[];
     totalVotesCast: number;
     totalPinkSheetsSubmitted: number;
@@ -189,7 +232,7 @@ export default function OverviewDashboardPage() {
 
   useEffect(() => {
     fetchDashboard();
-    const timer = window.setInterval(() => fetchDashboard(true, false), 8000);
+    const timer = window.setInterval(() => fetchDashboard(true, false), 10000);
     return () => window.clearInterval(timer);
   }, [fetchDashboard]);
 
@@ -197,16 +240,24 @@ export default function OverviewDashboardPage() {
   const totalVotes = data.totalVotesCast;
   const hasVotes = totalVotes > 0;
   const focus = data.focusSummary;
-  const regions = data.regionalStats;
+
+  // Sort regions in official Word-doc order (1. Ahafo .. 16. Western)
+  const regions = useMemo(() => {
+    return [...data.regionalStats].sort(
+      (a, b) => (REGION_DOC_ORDER[a.code] ?? 99) - (REGION_DOC_ORDER[b.code] ?? 99)
+    );
+  }, [data.regionalStats]);
 
   const centresIn = focus?.centresReported ?? data.totalPinkSheetsSubmitted;
   const centresTotal = focus?.centresTotal ?? (regions.reduce((s, r) => s + r.centersTotal, 0) || 31);
   const progressPct = centresTotal > 0 ? Math.round((centresIn / centresTotal) * 100) : 0;
   const totalAlbum = focus?.totalAlbumVoters || data.event?.registeredMembers || 7577;
   const turnoutPct = totalAlbum > 0 ? ((totalVotes / totalAlbum) * 100).toFixed(1) : '0.0';
+  const staffingPct =
+    centresTotal > 0 ? Math.round(((focus?.staffedCentersCount || 0) / centresTotal) * 100) : 0;
 
-  // Head-to-head Top 5 Rivals + Ballot #8
-  const headToHeadRows = useMemo(() => {
+  // Top 5 rivals + Ballot #8 for clean head-to-head view
+  const raceRows = useMemo(() => {
     if (!hasVotes) return [];
     const ranked = [...candidates].sort(
       (a, b) => b.nationalVotes - a.nationalVotes || (a.ballotPosition ?? 99) - (b.ballotPosition ?? 99)
@@ -218,17 +269,29 @@ export default function OverviewDashboardPage() {
     return combined;
   }, [candidates, hasVotes]);
 
-  const maxH2H = Math.max(1, ...headToHeadRows.map((c) => c.nationalVotes));
+  const maxRaceVotes = Math.max(1, ...raceRows.map((c) => c.nationalVotes));
 
-  // Top 6 highest-delegate battleground regions (for Pre-Poll Readiness & Targeting)
+  // Top 3 + Rest stacked share strip using true position colors (1st Green, 2nd Gold, 3rd Blue, Others Slate)
+  const podiumBreakdown = useMemo(() => {
+    if (!hasVotes || totalVotes === 0) return { top3: [] as Array<{ id: string; name: string; pos: number; pct: number; color: string }>, restPct: 100 };
+    const ranked = [...candidates].sort(
+      (a, b) => b.nationalVotes - a.nationalVotes || (a.ballotPosition ?? 99) - (b.ballotPosition ?? 99)
+    );
+    const colors = ['#059669', '#f59e0b', '#2563eb'];
+    const top3 = ranked.slice(0, 3).map((c, idx) => ({
+      id: c.id,
+      name: isFocusCandidate(c) ? `${c.shortName} (#8)` : c.shortName,
+      pos: idx + 1,
+      pct: (c.nationalVotes / totalVotes) * 100,
+      color: colors[idx],
+    }));
+    const top3Sum = top3.reduce((s, x) => s + x.pct, 0);
+    return { top3, restPct: Math.max(0, 100 - top3Sum) };
+  }, [hasVotes, totalVotes, candidates]);
+
   const priorityRegions = useMemo(() => {
     return [...regions].sort((a, b) => (b.maxVoters || 0) - (a.maxVoters || 0)).slice(0, 6);
   }, [regions]);
-
-  const top6SharePct = useMemo(() => {
-    const sum6 = priorityRegions.reduce((s, r) => s + (r.maxVoters || 0), 0);
-    return totalAlbum > 0 ? ((sum6 / totalAlbum) * 100).toFixed(1) : '0.0';
-  }, [priorityRegions, totalAlbum]);
 
   const chartCandidates = useMemo(
     () =>
@@ -256,108 +319,106 @@ export default function OverviewDashboardPage() {
     return m;
   }, [candidates]);
 
-  const staffingPct =
-    centresTotal > 0 ? Math.round(((focus?.staffedCentersCount || 0) / centresTotal) * 100) : 0;
+  const focusPhoto = getFocusCandidatePhotoUrl(candidates, focus?.photoUrl);
 
   if (loading) {
     return (
-      <div className="flex flex-col items-center justify-center py-24 text-slate-400 gap-2">
+      <div className="flex flex-col items-center justify-center py-28 text-slate-400 gap-2.5">
         <Loader2 size={22} className="animate-spin text-emerald-700" />
-        <p className="text-xs font-semibold">Loading Ballot #8 Overview...</p>
+        <p className="text-xs font-medium">Loading overview...</p>
       </div>
     );
   }
 
   return (
-    <div className="space-y-4">
-      {/* ==================== BALLOT #8 EXECUTIVE SPOTLIGHT HERO ==================== */}
-      <section className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-[#042412] via-[#073a1d] to-slate-950 text-white shadow-md">
-        {/* Top NDC Accent Bar */}
-        <div className="flex h-[3px] w-full">
-          <div className="flex-1 bg-red-600" />
-          <div className="flex-1 bg-white" />
-          <div className="flex-1 bg-emerald-500" />
-          <div className="flex-1 bg-black" />
+    <div className="space-y-5 max-w-6xl mx-auto">
+      {/* ==================== 1. CALM EXECUTIVE HERO ==================== */}
+      <section className="rounded-2xl bg-white border border-slate-200/80 shadow-xs overflow-hidden">
+        {/* Thin Ghana / NDC signature ribbon */}
+        <div className="flex h-1 w-full">
+          <div className="flex-1 bg-[#CE1126]" />
+          <div className="flex-1 bg-[#FCD116]" />
+          <div className="flex-1 bg-[#006B3F]" />
         </div>
 
-        <div className="p-4 sm:p-5 space-y-4">
-          {/* Identity & Actions Row */}
-          <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-            <div className="flex items-center gap-3.5 min-w-0">
+        <div className="p-5 sm:p-6">
+          {/* Top Identity + Hero Total */}
+          <div className="flex flex-col md:flex-row md:items-center justify-between gap-5">
+            <div className="flex items-center gap-4 min-w-0">
               <div className="relative shrink-0">
-                <div className="w-16 h-16 sm:w-[74px] sm:h-[74px] rounded-2xl overflow-hidden border-2 border-amber-400/80 shadow-xl bg-slate-900">
-                  <img
-                    src={getFocusCandidatePhotoUrl(candidates, focus?.photoUrl)}
-                    alt={FOCUS_CANDIDATE.fullName}
-                    className="w-full h-full object-cover object-top"
-                  />
-                </div>
-                <span className="absolute -bottom-1.5 -right-1.5 w-7 h-7 rounded-lg bg-amber-400 text-slate-950 font-black text-xs flex items-center justify-center shadow border-2 border-[#073a1d]">
-                  #{focus?.ballotPosition ?? FOCUS_CANDIDATE.ballotPosition}
+                <img
+                  src={focusPhoto}
+                  alt={FOCUS_CANDIDATE.fullName}
+                  className="w-16 h-16 sm:w-[72px] sm:h-[72px] rounded-2xl object-cover object-top ring-2 ring-amber-400/80 shadow-sm bg-slate-100"
+                />
+                <span className="absolute -bottom-1.5 -right-1.5 px-1.5 py-0.5 rounded-md bg-slate-900 text-amber-300 text-[10px] font-black tracking-tight shadow">
+                  #{focus?.ballotPosition ?? 8}
                 </span>
               </div>
 
-              <div className="min-w-0 space-y-1">
+              <div className="min-w-0">
                 <div className="flex items-center gap-2 flex-wrap">
-                  <span className="px-2 py-0.5 rounded bg-amber-400/20 border border-amber-400/40 text-amber-300 text-[10px] font-black uppercase tracking-wider">
-                    Ballot #{focus?.ballotPosition ?? 8}
-                  </span>
                   {hasVotes && focus?.rank ? (
-                    <span
-                      className={`px-2 py-0.5 rounded text-[10px] font-black uppercase tracking-wider ${
-                        focus.isLeading
-                          ? 'bg-emerald-400 text-slate-950'
-                          : focus.rank <= 5
-                          ? 'bg-white/15 text-emerald-200'
-                          : 'bg-red-500/30 text-red-200'
-                      }`}
-                    >
-                      {focus.isLeading ? 'Leading #1 Nationally' : `Ranked ${formatOrdinal(focus.rank)} of ${focus.totalCandidates}`}
-                    </span>
+                    (() => {
+                      const theme = getPositionTheme(focus.rank);
+                      return (
+                        <span
+                          className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${theme.pill}`}
+                        >
+                          <span className={`w-1.5 h-1.5 rounded-full ${theme.dot}`} />
+                          {focus.rank === 1
+                            ? 'Leading · 1st Place'
+                            : `${formatOrdinal(focus.rank)} Place of ${focus.totalCandidates}`}
+                        </span>
+                      );
+                    })()
                   ) : (
-                    <span className="px-2 py-0.5 rounded bg-white/10 text-emerald-200 text-[10px] font-bold">
-                      Ready · Awaiting First Pink Sheet
+                    <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-600 text-[11px] font-semibold">
+                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                      Ready for Pink Sheets
                     </span>
                   )}
                 </div>
 
-                <h1 className="text-lg sm:text-2xl font-black tracking-tight text-white leading-tight truncate">
+                <h1 className="text-xl sm:text-2xl font-extrabold tracking-tight text-slate-950 mt-1.5 truncate">
                   {focus?.name || FOCUS_CANDIDATE.fullName}
                 </h1>
-                <p className="text-[11px] text-emerald-200/75 truncate">
-                  {data.event?.name || FOCUS_CANDIDATE.subtitle} · {totalAlbum.toLocaleString()} Delegates in Album
+                <p className="text-xs text-slate-500 mt-0.5 truncate">
+                  {data.event?.name || 'NDC 2026 National Executive Elections'}
                 </p>
               </div>
             </div>
 
-            {/* Right Controls + Progress Ring */}
-            <div className="flex items-center justify-between md:justify-end gap-3 shrink-0">
-              <div className="flex items-center gap-2.5">
-                <RadialRing pct={progressPct} size={54} />
-                <div className="text-left md:text-right">
-                  <p className="text-xs font-extrabold text-white tabular-nums leading-tight">
-                    {centresIn}/{centresTotal} Centres
-                  </p>
-                  <p className="text-[10px] text-emerald-200/70 tabular-nums mt-0.5">
-                    {focus?.remainingCentres ?? centresTotal} remaining
-                  </p>
+            {/* Hero Vote Total + Primary Action */}
+            <div className="flex items-center justify-between md:justify-end gap-5 pt-4 md:pt-0 border-t md:border-t-0 border-slate-100">
+              <div className="md:text-right tabular-nums">
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                  Total Votes
+                </p>
+                <div className="flex items-baseline md:justify-end gap-2 mt-0.5">
+                  <span className="text-3xl sm:text-4xl font-black tracking-tight text-slate-950 leading-none">
+                    {(focus?.votes ?? 0).toLocaleString()}
+                  </span>
+                  <span className="text-sm font-bold text-emerald-700">
+                    {hasVotes ? `${focus?.sharePct ?? 0}%` : '0.0%'}
+                  </span>
                 </div>
               </div>
 
-              <div className="flex items-center gap-1.5">
+              <div className="flex items-center gap-2 shrink-0">
                 <Link
                   href="/pink-sheets"
-                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-extrabold shadow-sm transition-colors no-underline shrink-0"
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-[#006B3F] hover:bg-[#005532] text-white text-xs font-bold shadow-xs transition-colors no-underline"
                 >
                   <Plus size={14} />
-                  <span>Enter Pink Sheet</span>
+                  <span>Enter Sheet</span>
                 </Link>
                 <button
                   type="button"
                   onClick={() => fetchDashboard(false, true)}
                   disabled={refreshing}
                   aria-label="Refresh overview"
-                  className="w-9 h-9 rounded-xl bg-white/10 hover:bg-white/20 text-white border border-white/10 flex items-center justify-center transition-colors cursor-pointer shrink-0"
+                  className="w-9 h-9 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-600 flex items-center justify-center transition-colors cursor-pointer"
                 >
                   <RefreshCw size={14} className={refreshing ? 'animate-spin' : ''} />
                 </button>
@@ -365,579 +426,503 @@ export default function OverviewDashboardPage() {
             </div>
           </div>
 
-          {/* 4-Cell Segmented Scoreboard */}
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-2 pt-3 border-t border-white/10">
-            <div className="rounded-xl bg-white/[0.06] border border-white/10 px-3 py-2.5">
-              <p className="text-[10px] font-semibold text-emerald-200/70 uppercase tracking-wider">
-                Nii Tan Votes
-              </p>
-              <div className="flex items-baseline gap-2 mt-1 tabular-nums">
-                <span className="text-xl sm:text-2xl font-black text-amber-300 leading-none">
-                  {(focus?.votes ?? 0).toLocaleString()}
-                </span>
-                <span className="text-xs font-bold text-white/75">
-                  {hasVotes ? `${focus?.sharePct ?? 0}%` : '0.0%'}
-                </span>
-              </div>
-              <p className="text-[10px] text-white/50 mt-1 tabular-nums">
-                {hasVotes ? `of ${totalVotes.toLocaleString()} valid votes` : 'Updates live per sheet'}
-              </p>
-            </div>
-
-            <div className="rounded-xl bg-white/[0.06] border border-white/10 px-3 py-2.5">
-              <p className="text-[10px] font-semibold text-emerald-200/70 uppercase tracking-wider">
+          {/* Clean 4-Metric Hairline Strip */}
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6 mt-6 pt-5 border-t border-slate-100">
+            <div className="tabular-nums">
+              <p className="text-[11px] font-medium text-slate-400">
                 {hasVotes ? (focus?.isLeading ? 'Lead Over #2' : 'Gap to #1') : 'Congress Album'}
               </p>
-              <div className="flex items-baseline gap-1.5 mt-1 tabular-nums">
-                {hasVotes ? (
-                  <span
-                    className={`text-xl sm:text-2xl font-black leading-none ${
-                      (focus?.marginVsRival ?? 0) >= 0 ? 'text-emerald-300' : 'text-red-300'
-                    }`}
-                  >
-                    {(focus?.marginVsRival ?? 0) > 0
-                      ? `+${focus?.marginVsRival.toLocaleString()}`
-                      : (focus?.marginVsRival ?? 0).toLocaleString()}
-                  </span>
-                ) : (
-                  <span className="text-xl sm:text-2xl font-black text-white leading-none">
-                    {totalAlbum.toLocaleString()}
-                  </span>
-                )}
-              </div>
-              <p className="text-[10px] text-white/50 mt-1 truncate">
+              <p
+                className={`text-xl font-extrabold mt-1 leading-none ${
+                  !hasVotes
+                    ? 'text-slate-900'
+                    : (focus?.marginVsRival ?? 0) >= 0
+                    ? 'text-emerald-700'
+                    : 'text-red-600'
+                }`}
+              >
                 {hasVotes
-                  ? focus?.rivalName
-                    ? `vs ${focus.rivalName} (${focus.rivalVotes.toLocaleString()})`
-                    : 'Only votes recorded'
-                  : 'Across 16 regions · 31 centres'}
+                  ? (focus?.marginVsRival ?? 0) > 0
+                    ? `+${focus?.marginVsRival.toLocaleString()}`
+                    : (focus?.marginVsRival ?? 0).toLocaleString()
+                  : totalAlbum.toLocaleString()}
+              </p>
+              <p className="text-[11px] text-slate-400 mt-1.5 truncate">
+                {hasVotes && focus?.rivalName
+                  ? `vs ${focus.rivalName} (${focus.rivalVotes.toLocaleString()})`
+                  : '16 regions · 31 centres'}
               </p>
             </div>
 
-            <div className="rounded-xl bg-white/[0.06] border border-white/10 px-3 py-2.5">
-              <p className="text-[10px] font-semibold text-emerald-200/70 uppercase tracking-wider">
-                Strongholds Won
-              </p>
-              <div className="flex items-baseline gap-2 mt-1 tabular-nums">
-                <span className="text-xl sm:text-2xl font-black text-white leading-none">
-                  {focus?.regionsLeading ?? 0}
-                  <span className="text-sm font-bold text-white/45">/16</span>
-                </span>
-                <span className="text-[11px] font-semibold text-emerald-300">
-                  {focus?.centresLeading ?? 0}/{centresIn || centresTotal} centres
-                </span>
+            <div className="tabular-nums">
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-[11px] font-medium text-slate-400">Centres Reported</p>
+                <span className="text-[11px] font-bold text-emerald-700">{progressPct}%</span>
               </div>
-              <p className="text-[10px] text-white/50 mt-1 truncate">
+              <p className="text-xl font-extrabold text-slate-900 mt-1 leading-none">
+                {centresIn}
+                <span className="text-sm font-semibold text-slate-400"> / {centresTotal}</span>
+              </p>
+              <div className="w-full h-1.5 bg-slate-100 rounded-full mt-2 overflow-hidden">
+                <div
+                  className="h-full bg-emerald-600 rounded-full transition-all duration-500"
+                  style={{ width: `${progressPct}%` }}
+                />
+              </div>
+            </div>
+
+            <div className="tabular-nums">
+              <p className="text-[11px] font-medium text-slate-400">Regions Leading</p>
+              <p className="text-xl font-extrabold text-slate-900 mt-1 leading-none">
+                {focus?.regionsLeading ?? 0}
+                <span className="text-sm font-semibold text-slate-400"> / 16</span>
+              </p>
+              <p className="text-[11px] text-slate-400 mt-1.5 truncate">
                 {focus?.strongestRegion
-                  ? `Top: ${focus.strongestRegion.name} (${focus.strongestRegion.votes.toLocaleString()})`
-                  : 'Regions where #8 leads'}
+                  ? `Best: ${focus.strongestRegion.name} (${focus.strongestRegion.votes.toLocaleString()})`
+                  : `${focus?.centresLeading ?? 0} centres won`}
               </p>
             </div>
 
-            <div className="rounded-xl bg-white/[0.06] border border-white/10 px-3 py-2.5">
-              <p className="text-[10px] font-semibold text-emerald-200/70 uppercase tracking-wider">
-                Uncounted Pool
+            <div className="tabular-nums">
+              <p className="text-[11px] font-medium text-slate-400">Uncounted Delegates</p>
+              <p className="text-xl font-extrabold text-slate-900 mt-1 leading-none">
+                {(focus?.uncountedDelegates ?? totalAlbum).toLocaleString()}
               </p>
-              <div className="flex items-baseline gap-2 mt-1 tabular-nums">
-                <span className="text-xl sm:text-2xl font-black text-white leading-none">
-                  {(focus?.uncountedDelegates ?? totalAlbum).toLocaleString()}
-                </span>
-              </div>
-              <p className="text-[10px] text-white/50 mt-1 tabular-nums">
-                {focus?.remainingCentres ?? centresTotal} centres still to report
+              <p className="text-[11px] text-slate-400 mt-1.5">
+                {focus?.remainingCentres ?? centresTotal} centres remaining · {turnoutPct}% cast
               </p>
             </div>
           </div>
         </div>
       </section>
 
-      {/* ==================== TACTICAL ROW: HEAD-TO-HEAD / TARGETS + CENTRE FEED ==================== */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-3.5 items-start">
-        {/* Left 7 Cols: Head-to-Head Rival Tracker (Live) OR Priority Delegate Targets (Pre-Poll) */}
-        <div className="lg:col-span-7 bg-white border border-slate-200/80 rounded-xl shadow-2xs overflow-hidden">
-          {hasVotes ? (
-            <>
-              <div className="px-4 py-3 border-b border-slate-100 flex items-center justify-between gap-2">
-                <div>
-                  <h2 className="text-xs font-extrabold text-slate-900 flex items-center gap-1.5">
-                    <TrendingUp size={13} className="text-amber-600" />
-                    Ballot #8 vs. Closest Rivals
-                  </h2>
-                  <p className="text-[10px] text-slate-400 mt-0.5">
-                    Live head-to-head margin against the top contenders
-                  </p>
-                </div>
-                <Link
-                  href="/regions"
-                  className="text-[11px] font-semibold text-emerald-700 hover:text-emerald-900 inline-flex items-center gap-0.5 no-underline"
-                >
-                  Regional breakdown <ChevronRight size={12} />
-                </Link>
-              </div>
+      {/* ==================== 2. FOCUSED WORKSPACE (8 COLS) + LIVE PULSE (4 COLS) ==================== */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+        {/* LEFT 8 COLS: Single Unified Interactive Canvas */}
+        <section className="lg:col-span-8 bg-white border border-slate-200/80 rounded-2xl shadow-xs overflow-hidden">
+          {/* Clean Segmented Tab Header */}
+          <div className="px-5 py-3.5 border-b border-slate-100 flex items-center justify-between gap-3 flex-wrap">
+            <div className="inline-flex items-center bg-slate-100/90 p-1 rounded-xl">
+              <button
+                type="button"
+                onClick={() => setMainTab('race')}
+                className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                  mainTab === 'race'
+                    ? 'bg-white text-slate-950 shadow-2xs'
+                    : 'text-slate-500 hover:text-slate-800'
+                }`}
+              >
+                Top Race
+              </button>
+              <button
+                type="button"
+                onClick={() => setMainTab('regions')}
+                className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                  mainTab === 'regions'
+                    ? 'bg-white text-slate-950 shadow-2xs'
+                    : 'text-slate-500 hover:text-slate-800'
+                }`}
+              >
+                16 Regions
+              </button>
+              <button
+                type="button"
+                onClick={() => setMainTab('field')}
+                className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                  mainTab === 'field'
+                    ? 'bg-white text-slate-950 shadow-2xs'
+                    : 'text-slate-500 hover:text-slate-800'
+                }`}
+              >
+                All 32 Candidates
+              </button>
+            </div>
 
-              <div className="p-3.5 space-y-2">
-                {headToHeadRows.map((c, idx) => {
-                  const isFocus = isFocusCandidate(c);
-                  const pct = totalVotes > 0 ? ((c.nationalVotes / totalVotes) * 100).toFixed(1) : '0.0';
-                  const barW = Math.max(3, (c.nationalVotes / maxH2H) * 100);
-                  const diff = isFocus ? null : c.nationalVotes - (focus?.votes ?? 0);
+            <Link
+              href="/regions"
+              className="text-xs font-semibold text-emerald-700 hover:text-emerald-900 inline-flex items-center gap-1 no-underline"
+            >
+              <span>Regional Comparison</span>
+              <ChevronRight size={13} />
+            </Link>
+          </div>
 
-                  return (
-                    <div
-                      key={c.id}
-                      className={`px-3 py-2 rounded-xl border transition-colors ${
-                        isFocus
-                          ? 'bg-amber-50/90 border-amber-300'
-                          : 'bg-slate-50/50 border-slate-100'
-                      }`}
-                    >
-                      <div className="flex items-center gap-2.5">
-                        <span
-                          className={`w-5 text-center font-mono text-[10px] font-black shrink-0 ${
-                            isFocus ? 'text-amber-800' : 'text-slate-400'
+          {/* TAB 1: TOP RACE */}
+          {mainTab === 'race' && (
+            <div className="p-5">
+              {hasVotes ? (
+                <div className="space-y-5">
+                  {/* Visual Vote Share Proportion Bar (1st Green · 2nd Gold · 3rd Blue · Others Slate) */}
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="font-semibold text-slate-700">National Vote Share</span>
+                      <span className="text-slate-400 tabular-nums">
+                        {totalVotes.toLocaleString()} valid votes cast
+                      </span>
+                    </div>
+                    <div className="h-2.5 w-full rounded-full bg-slate-100 overflow-hidden flex gap-0.5">
+                      {podiumBreakdown.top3.map((item) => (
+                        <div
+                          key={item.id}
+                          className="h-full transition-all duration-500"
+                          style={{
+                            width: `${Math.max(1.5, item.pct)}%`,
+                            backgroundColor: item.color,
+                          }}
+                          title={`#${item.pos} ${item.name}: ${item.pct.toFixed(1)}%`}
+                        />
+                      ))}
+                      <div
+                        className="h-full bg-slate-300 flex-1 transition-all duration-500"
+                        title={`Other positions: ${podiumBreakdown.restPct.toFixed(1)}%`}
+                      />
+                    </div>
+                    <div className="flex items-center gap-4 text-[11px] text-slate-500 flex-wrap tabular-nums">
+                      {podiumBreakdown.top3.map((item) => (
+                        <span key={item.id} className="inline-flex items-center gap-1.5">
+                          <span
+                            className="w-2 h-2 rounded-full"
+                            style={{ backgroundColor: item.color }}
+                          />
+                          <strong className="text-slate-800">
+                            {formatOrdinal(item.pos)} {item.name}
+                          </strong>{' '}
+                          {item.pct.toFixed(1)}%
+                        </span>
+                      ))}
+                      <span className="inline-flex items-center gap-1.5">
+                        <span className="w-2 h-2 rounded-full bg-slate-300" />
+                        Others {podiumBreakdown.restPct.toFixed(1)}%
+                      </span>
+                    </div>
+                  </div>
+
+                  {/* Clean Head-to-Head Leaderboard */}
+                  <div className="divide-y divide-slate-100">
+                    {raceRows.map((c, idx) => {
+                      const rank = idx + 1;
+                      const theme = getPositionTheme(rank);
+                      const isFocus = isFocusCandidate(c);
+                      const pct = totalVotes > 0 ? ((c.nationalVotes / totalVotes) * 100).toFixed(1) : '0.0';
+                      const barW = Math.max(4, (c.nationalVotes / maxRaceVotes) * 100);
+                      const diff = isFocus ? null : c.nationalVotes - (focus?.votes ?? 0);
+
+                      return (
+                        <div
+                          key={c.id}
+                          className={`py-3 flex items-center gap-3.5 ${
+                            isFocus ? 'bg-slate-50/90 -mx-5 px-5 border-l-3 border-l-slate-900' : ''
                           }`}
                         >
-                          {idx + 1}
-                        </span>
-                        <CandidateAvatar candidate={c} size="sm" />
-                        <div className="min-w-0 flex-1">
-                          <div className="flex items-center justify-between gap-2">
-                            <div className="flex items-center gap-1.5 min-w-0">
-                              <span
-                                className={`text-xs truncate ${
-                                  isFocus ? 'font-black text-slate-950' : 'font-semibold text-slate-800'
-                                }`}
-                              >
-                                {c.name}
-                              </span>
-                              <span
-                                className={`px-1.5 py-0.2 rounded text-[9px] font-bold shrink-0 ${
-                                  isFocus
-                                    ? 'bg-amber-400 text-slate-950'
-                                    : 'bg-slate-200/70 text-slate-600'
-                                }`}
-                              >
-                                #{c.ballotPosition}
-                              </span>
-                            </div>
+                          <span
+                            className={`w-6 h-6 rounded-md text-[11px] font-extrabold tabular-nums shrink-0 flex items-center justify-center ${theme.rankBadge}`}
+                          >
+                            {rank}
+                          </span>
 
-                            <div className="flex items-center gap-2 tabular-nums shrink-0">
-                              <span className="text-xs font-extrabold text-slate-900">
-                                {c.nationalVotes.toLocaleString()}
-                              </span>
-                              <span className="text-[10px] font-semibold text-slate-500 w-9 text-right">
-                                {pct}%
-                              </span>
-                              {diff !== null && (
+                          <CandidateAvatar candidate={c} size="sm" />
+
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-baseline justify-between gap-2">
+                              <div className="flex items-center gap-2 min-w-0">
                                 <span
-                                  className={`text-[10px] font-mono font-bold w-12 text-right ${
-                                    diff > 0
-                                      ? 'text-red-600'
-                                      : diff < 0
-                                      ? 'text-emerald-700'
-                                      : 'text-slate-400'
+                                  className={`text-sm truncate ${
+                                    isFocus ? 'font-extrabold text-slate-950' : 'font-semibold text-slate-800'
                                   }`}
                                 >
-                                  {diff > 0 ? `+${diff}` : diff}
+                                  {c.name}
                                 </span>
-                              )}
-                              {isFocus && (
-                                <span className="text-[9px] font-black uppercase text-amber-800 w-12 text-right">
-                                  YOU
+                                <span
+                                  className={`text-[10px] font-bold px-1.5 py-0.5 rounded shrink-0 ${
+                                    isFocus
+                                      ? 'bg-slate-900 text-amber-300'
+                                      : 'bg-slate-100 text-slate-500'
+                                  }`}
+                                >
+                                  #{c.ballotPosition}
                                 </span>
-                              )}
+                              </div>
+
+                              <div className="flex items-baseline gap-3 tabular-nums shrink-0">
+                                <span className="text-sm font-extrabold text-slate-950">
+                                  {c.nationalVotes.toLocaleString()}
+                                </span>
+                                <span className="text-xs text-slate-400 w-10 text-right">{pct}%</span>
+                                {diff !== null ? (
+                                  <span
+                                    className={`text-xs font-semibold w-12 text-right hidden sm:inline ${
+                                      diff > 0
+                                        ? 'text-red-600'
+                                        : diff < 0
+                                        ? 'text-emerald-700'
+                                        : 'text-slate-400'
+                                    }`}
+                                  >
+                                    {diff > 0 ? `+${diff}` : diff}
+                                  </span>
+                                ) : (
+                                  <span className="text-[10px] font-extrabold uppercase text-slate-700 w-12 text-right hidden sm:inline">
+                                    Ballot #8
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+
+                            <div className="w-full h-1.5 bg-slate-100 rounded-full mt-2 overflow-hidden">
+                              <div
+                                className="h-full rounded-full transition-all duration-500"
+                                style={{
+                                  width: `${barW}%`,
+                                  backgroundColor: theme.barHex,
+                                }}
+                              />
                             </div>
                           </div>
-
-                          <div className="w-full h-1.5 bg-slate-200/70 rounded-full mt-1.5 overflow-hidden">
-                            <div
-                              className="h-full rounded-full transition-all duration-500"
-                              style={{
-                                width: `${barW}%`,
-                                backgroundColor: isFocus ? '#d97706' : '#0f766e',
-                              }}
-                            />
-                          </div>
                         </div>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            </>
-          ) : (
-            /* Pre-Poll Tactical Battleground Priorities */
-            <>
-              <div className="px-4 py-3 border-b border-slate-100 flex items-center justify-between gap-2">
-                <div>
-                  <h2 className="text-xs font-extrabold text-slate-900">
-                    Priority Delegate Battlegrounds
-                  </h2>
-                  <p className="text-[10px] text-slate-500 mt-0.5">
-                    Top 6 regions hold <strong className="text-slate-800">{top6SharePct}%</strong> of all 7,577 congress votes
-                  </p>
+                      );
+                    })}
+                  </div>
                 </div>
-                <Link
-                  href="/regions"
-                  className="text-[11px] font-semibold text-emerald-700 hover:text-emerald-900 inline-flex items-center gap-0.5 no-underline"
-                >
-                  All 16 regions <ChevronRight size={12} />
-                </Link>
-              </div>
-
-              <div className="p-3.5 grid grid-cols-1 sm:grid-cols-2 gap-2">
-                {priorityRegions.map((reg, i) => {
-                  const share = totalAlbum > 0 ? ((reg.maxVoters / totalAlbum) * 100).toFixed(1) : '0.0';
-                  return (
-                    <Link
-                      key={reg.id}
-                      href={`/regions?region=${reg.id}`}
-                      className="group p-2.5 rounded-xl border border-slate-200/80 hover:border-amber-400 bg-slate-50/40 hover:bg-amber-50/30 transition-all no-underline flex flex-col gap-1.5"
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <div className="flex items-center gap-1.5 min-w-0">
-                          <span className="w-5 h-5 rounded-md bg-slate-900 text-white text-[10px] font-bold flex items-center justify-center shrink-0">
-                            {i + 1}
-                          </span>
-                          <span className="text-xs font-bold text-slate-900 truncate">{reg.name}</span>
-                        </div>
-                        <ArrowUpRight size={12} className="text-slate-300 group-hover:text-amber-600 shrink-0" />
-                      </div>
-                      <div className="flex items-baseline justify-between text-[11px] tabular-nums">
-                        <span className="font-extrabold text-slate-800">
-                          {reg.maxVoters.toLocaleString()}{' '}
-                          <span className="text-[10px] font-medium text-slate-400">delegates</span>
-                        </span>
-                        <span className="text-[10px] font-bold text-emerald-700">
-                          {share}% · {reg.centersTotal} {reg.centersTotal === 1 ? 'centre' : 'centres'}
-                        </span>
-                      </div>
-                      <div className="w-full h-1 bg-slate-200/70 rounded-full overflow-hidden">
-                        <div
-                          className="h-full bg-emerald-600 rounded-full"
-                          style={{ width: `${Math.min(100, (reg.maxVoters / (priorityRegions[0]?.maxVoters || 1)) * 100)}%` }}
-                        />
-                      </div>
-                    </Link>
-                  );
-                })}
-              </div>
-            </>
+              ) : (
+                /* Calm Pre-Poll View */
+                <div className="space-y-4">
+                  <div className="flex items-center justify-between gap-2">
+                    <div>
+                      <h2 className="text-sm font-bold text-slate-900">Largest Delegate Regions</h2>
+                      <p className="text-xs text-slate-500 mt-0.5">
+                        Awaiting first pink sheet · Top 6 regions hold over 60% of the 7,577 congress album
+                      </p>
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    {priorityRegions.map((reg) => {
+                      const share = totalAlbum > 0 ? ((reg.maxVoters / totalAlbum) * 100).toFixed(1) : '0.0';
+                      return (
+                        <Link
+                          key={reg.id}
+                          href={`/regions?region=${reg.id}`}
+                          className="group p-3.5 rounded-xl border border-slate-200/80 hover:border-emerald-400 bg-slate-50/40 hover:bg-white transition-all no-underline"
+                        >
+                          <div className="flex items-center justify-between">
+                            <span className="text-sm font-bold text-slate-900">{reg.name}</span>
+                            <ArrowUpRight size={14} className="text-slate-300 group-hover:text-emerald-600" />
+                          </div>
+                          <div className="flex items-baseline justify-between mt-1.5 tabular-nums">
+                            <span className="text-base font-extrabold text-slate-900">
+                              {reg.maxVoters.toLocaleString()}{' '}
+                              <span className="text-xs font-normal text-slate-400">delegates</span>
+                            </span>
+                            <span className="text-xs font-semibold text-emerald-700">
+                              {share}% · {reg.centersTotal} {reg.centersTotal === 1 ? 'centre' : 'centres'}
+                            </span>
+                          </div>
+                        </Link>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+            </div>
           )}
-        </div>
 
-        {/* Right 5 Cols: Team Nii Tan Coverage + Latest Centre Returns */}
-        <div className="lg:col-span-5 space-y-3.5">
-          {/* Team Coverage Strip */}
-          <div className="bg-white border border-slate-200/80 rounded-xl p-3.5 shadow-2xs space-y-2.5">
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-1.5">
-                <Users size={13} className="text-emerald-700" />
-                <h2 className="text-xs font-extrabold text-slate-900">Team Nii Tan Ground Coverage</h2>
+          {/* TAB 2: 16 REGIONS INTERACTIVE GHANA MAP */}
+          {mainTab === 'regions' && (
+            <div className="p-5">
+              <GhanaRegionalMap regions={regions} />
+            </div>
+          )}
+
+          {/* TAB 3: FULL 32-CANDIDATE FIELD */}
+          {mainTab === 'field' && (
+            <div className="p-3 sm:p-4">
+              <NationalPieChart
+                candidates={chartCandidates}
+                getNationalVotes={(cid) => votesMap[cid] || 0}
+                totalVotes={totalVotes}
+                reportingCenters={centresIn}
+                totalCenters={centresTotal}
+                turnoutPct={turnoutPct}
+                totalRegistered={totalAlbum}
+              />
+            </div>
+          )}
+        </section>
+
+        {/* RIGHT 4 COLS: Live Pulse (Returns & Alerts) + Quiet Ground Coverage */}
+        <aside className="lg:col-span-4 space-y-4">
+          <div className="bg-white border border-slate-200/80 rounded-2xl shadow-xs overflow-hidden">
+            <div className="px-4 py-3 border-b border-slate-100 flex items-center justify-between gap-2">
+              <div className="inline-flex items-center bg-slate-100/90 p-0.5 rounded-lg">
+                <button
+                  type="button"
+                  onClick={() => setFeedTab('returns')}
+                  className={`px-2.5 py-1 rounded-md text-xs font-bold transition-all cursor-pointer ${
+                    feedTab === 'returns'
+                      ? 'bg-white text-slate-950 shadow-2xs'
+                      : 'text-slate-500 hover:text-slate-800'
+                  }`}
+                >
+                  Returns
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setFeedTab('alerts')}
+                  className={`px-2.5 py-1 rounded-md text-xs font-bold transition-all cursor-pointer inline-flex items-center gap-1.5 ${
+                    feedTab === 'alerts'
+                      ? 'bg-white text-slate-950 shadow-2xs'
+                      : 'text-slate-500 hover:text-slate-800'
+                  }`}
+                >
+                  <span>Alerts</span>
+                  {data.incidents.length > 0 && (
+                    <span className="w-1.5 h-1.5 rounded-full bg-amber-500" />
+                  )}
+                </button>
               </div>
+
               <Link
-                href="/agents"
-                className="text-[11px] font-semibold text-emerald-700 hover:text-emerald-900 inline-flex items-center gap-0.5 no-underline"
+                href={feedTab === 'returns' ? '/pink-sheets' : '/incidents'}
+                className="text-xs font-semibold text-emerald-700 hover:text-emerald-900 inline-flex items-center gap-0.5 no-underline"
               >
-                Staffing <ChevronRight size={12} />
+                <span>View all</span>
+                <ChevronRight size={13} />
               </Link>
             </div>
 
-            <div className="grid grid-cols-2 gap-2 text-xs tabular-nums">
-              <div className="rounded-lg bg-slate-50 border border-slate-100 px-2.5 py-2">
-                <p className="text-[10px] text-slate-400 font-medium">Centres Staffed</p>
-                <p className="text-sm font-black text-slate-900 mt-0.5">
-                  {focus?.staffedCentersCount ?? 0}
-                  <span className="text-xs font-semibold text-slate-400">/{centresTotal}</span>
-                </p>
-              </div>
-              <div className="rounded-lg bg-slate-50 border border-slate-100 px-2.5 py-2">
-                <p className="text-[10px] text-slate-400 font-medium">Delegates Protected</p>
-                <p className="text-sm font-black text-emerald-700 mt-0.5">
-                  {(focus?.delegatesProtected ?? 0).toLocaleString()}
-                  <span className="text-[10px] font-medium text-slate-400"> / {totalAlbum.toLocaleString()}</span>
-                </p>
-              </div>
-            </div>
+            {feedTab === 'returns' ? (
+              data.recentCentres.length > 0 ? (
+                <div className="divide-y divide-slate-100 max-h-[380px] overflow-y-auto">
+                  {data.recentCentres.slice(0, 6).map((c) => (
+                    <Link
+                      key={c.id}
+                      href="/pink-sheets"
+                      className="px-4 py-3 hover:bg-slate-50 transition-colors flex items-center justify-between gap-3 no-underline"
+                    >
+                      <div className="min-w-0">
+                        <p className="text-xs font-bold text-slate-900 truncate">{c.stationName}</p>
+                        <p className="text-[11px] text-slate-400 mt-0.5 truncate">
+                          {c.regionName} · {c.time}
+                        </p>
+                      </div>
+                      <div className="text-right shrink-0 tabular-nums">
+                        <p className="text-xs font-extrabold text-slate-950">
+                          {c.focusVotes.toLocaleString()}{' '}
+                          <span className="text-[11px] font-medium text-slate-400">({c.focusShare}%)</span>
+                        </p>
+                        <span
+                          className={`inline-block mt-0.5 text-[10px] font-bold px-1.5 py-0.2 rounded ${
+                            getPositionTheme(c.isFocusLeader ? 1 : c.focusRank).softBadge
+                          }`}
+                        >
+                          {c.isFocusLeader
+                            ? '1st · Leading'
+                            : c.focusRank
+                            ? `${formatOrdinal(c.focusRank)} Place`
+                            : 'Logged'}
+                        </span>
+                      </div>
+                    </Link>
+                  ))}
+                </div>
+              ) : (
+                <div className="p-6 text-center space-y-2.5">
+                  <FileText size={20} className="mx-auto text-slate-300" />
+                  <p className="text-xs font-semibold text-slate-700">No pink sheets yet</p>
+                  <p className="text-[11px] text-slate-400 leading-relaxed">
+                    Centre results will stream here live as your agents submit sheets.
+                  </p>
+                  <Link
+                    href="/pink-sheets"
+                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold no-underline"
+                  >
+                    <Plus size={12} /> Enter First Sheet
+                  </Link>
+                </div>
+              )
+            ) : (
+              <div className="divide-y divide-slate-100 max-h-[380px] overflow-y-auto">
+                {data.incidents.length > 0 ? (
+                  data.incidents.slice(0, 5).map((inc) => (
+                    <Link
+                      key={inc.id}
+                      href="/incidents"
+                      className="block px-4 py-3 hover:bg-slate-50 transition-colors no-underline"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-slate-700 truncate">
+                          <AlertTriangle
+                            size={12}
+                            className={
+                              inc.type === 'critical'
+                                ? 'text-red-500 shrink-0'
+                                : inc.type === 'warning'
+                                ? 'text-amber-500 shrink-0'
+                                : 'text-sky-500 shrink-0'
+                            }
+                          />
+                          <span className="truncate">{inc.station}</span>
+                        </span>
+                        <span className="text-[10px] text-slate-400 shrink-0">{inc.time}</span>
+                      </div>
+                      <p className="text-xs text-slate-900 font-medium mt-1 line-clamp-2 leading-snug">
+                        {inc.issue}
+                      </p>
+                    </Link>
+                  ))
+                ) : (
+                  <div className="py-10 px-4 text-center space-y-1.5">
+                    <ShieldCheck size={18} className="mx-auto text-emerald-500" />
+                    <p className="text-xs font-semibold text-slate-700">All 31 centres clear</p>
+                    <p className="text-[11px] text-slate-400">No open incidents reported.</p>
+                  </div>
+                )}
 
-            <div className="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden">
+                {data.auditLogs.length > 0 && (
+                  <div className="px-4 py-2.5 bg-slate-50/70">
+                    <div className="flex items-center justify-between text-[11px]">
+                      <span className="text-slate-500 inline-flex items-center gap-1">
+                        <Clock size={11} /> Latest: <strong className="text-slate-700">{data.auditLogs[0].action}</strong>
+                      </span>
+                      <Link href="/audit" className="font-semibold text-emerald-700 no-underline">
+                        Audit log
+                      </Link>
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+
+          {/* Quiet Ground Coverage Card */}
+          <Link
+            href="/agents"
+            className="block bg-white border border-slate-200/80 hover:border-emerald-300 rounded-2xl p-4 shadow-xs transition-colors no-underline"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Users size={14} className="text-emerald-700" />
+                <span className="text-xs font-bold text-slate-900">Agent Coverage</span>
+              </div>
+              <span className="text-xs font-extrabold text-emerald-700 tabular-nums">
+                {focus?.staffedCentersCount ?? 0}/{centresTotal} centres
+              </span>
+            </div>
+            <div className="w-full h-1.5 bg-slate-100 rounded-full mt-2.5 overflow-hidden">
               <div
                 className="h-full bg-emerald-600 rounded-full transition-all duration-500"
                 style={{ width: `${staffingPct}%` }}
               />
             </div>
-          </div>
-
-          {/* Latest Centre Returns for Ballot #8 */}
-          <div className="bg-white border border-slate-200/80 rounded-xl shadow-2xs overflow-hidden">
-            <div className="px-3.5 py-2.5 border-b border-slate-100 flex items-center justify-between">
-              <div className="flex items-center gap-1.5">
-                <FileText size={13} className="text-amber-600" />
-                <h2 className="text-xs font-extrabold text-slate-900">Latest Centre Returns (#8)</h2>
-              </div>
-              <Link
-                href="/pink-sheets"
-                className="text-[11px] font-semibold text-emerald-700 hover:text-emerald-900 inline-flex items-center gap-0.5 no-underline"
-              >
-                All 31 <ChevronRight size={12} />
-              </Link>
+            <div className="flex items-center justify-between mt-2 text-[11px] text-slate-500 tabular-nums">
+              <span className="inline-flex items-center gap-1">
+                <CheckCircle2 size={11} className="text-emerald-600" />
+                {(focus?.delegatesProtected ?? 0).toLocaleString()} delegates covered
+              </span>
+              <span className="font-semibold text-slate-700">Manage →</span>
             </div>
-
-            {data.recentCentres.length > 0 ? (
-              <div className="divide-y divide-slate-100 max-h-[260px] overflow-y-auto">
-                {data.recentCentres.map((c) => (
-                  <Link
-                    key={c.id}
-                    href="/pink-sheets"
-                    className="px-3.5 py-2.5 hover:bg-slate-50 transition-colors flex items-center justify-between gap-2 no-underline"
-                  >
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-1.5">
-                        <span className="px-1.5 py-0.2 rounded bg-slate-900 text-white text-[9px] font-bold tabular-nums shrink-0">
-                          {c.stationNo ? `PS #${String(c.stationNo).padStart(2, '0')}` : c.stationCode}
-                        </span>
-                        <span className="text-xs font-bold text-slate-900 truncate">{c.stationName}</span>
-                      </div>
-                      <p className="text-[10px] text-slate-400 mt-0.5 tabular-nums">
-                        {c.regionName} · {c.validVotes.toLocaleString()} valid · {c.time}
-                      </p>
-                    </div>
-                    <div className="text-right shrink-0 tabular-nums">
-                      <p className="text-xs font-black text-amber-700">
-                        {c.focusVotes.toLocaleString()} <span className="text-[10px] font-semibold text-slate-400">({c.focusShare}%)</span>
-                      </p>
-                      <span
-                        className={`inline-block text-[9px] font-bold px-1.5 py-0.2 rounded ${
-                          c.isFocusLeader
-                            ? 'bg-emerald-50 text-emerald-700'
-                            : 'bg-slate-100 text-slate-600'
-                        }`}
-                      >
-                        {c.focusRank ? `Rank #${c.focusRank}` : 'Recorded'}
-                        {c.margin !== 0 && ` (${c.margin > 0 ? `+${c.margin}` : c.margin})`}
-                      </span>
-                    </div>
-                  </Link>
-                ))}
-              </div>
-            ) : (
-              <div className="p-4 space-y-2.5 text-xs">
-                <div className="flex items-center gap-2 text-emerald-700 font-semibold">
-                  <CheckCircle2 size={14} className="shrink-0" />
-                  <span>All 32 NEC candidates &amp; 31 centres loaded</span>
-                </div>
-                <p className="text-[11px] text-slate-500 leading-relaxed">
-                  As soon as Team Nii Tan enters a pink sheet from any voting centre, Ballot #8&apos;s live votes, rank, and lead appear here immediately.
-                </p>
-                <div className="flex items-center gap-2 pt-1">
-                  <Link
-                    href="/pink-sheets"
-                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-[11px] font-semibold no-underline"
-                  >
-                    <Plus size={12} /> Enter First Pink Sheet
-                  </Link>
-                  <Link
-                    href="/agents"
-                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-slate-200 hover:bg-slate-50 text-slate-700 text-[11px] font-semibold no-underline"
-                  >
-                    Assign Agents
-                  </Link>
-                </div>
-              </div>
-            )}
-          </div>
-        </div>
-      </div>
-
-      {/* ==================== 16-REGION BALLOT #8 BATTLEGROUND GRID ==================== */}
-      <section className="bg-white border border-slate-200/80 rounded-xl shadow-2xs overflow-hidden">
-        <div className="px-4 py-3 border-b border-slate-100 flex items-center justify-between gap-2 flex-wrap">
-          <div className="flex items-center gap-2">
-            <MapPin size={14} className="text-emerald-700" />
-            <h2 className="text-xs font-extrabold text-slate-900">16-Region Ballot #8 Map</h2>
-            <span className="text-[10px] text-slate-400 hidden sm:inline">
-              Tap any region to inspect centre-by-centre tallies
-            </span>
-          </div>
-          <div className="flex items-center gap-3 text-[10px] font-semibold text-slate-500">
-            <span className="inline-flex items-center gap-1">
-              <span className="w-2 h-2 rounded-full bg-emerald-500" /> Leading
-            </span>
-            <span className="inline-flex items-center gap-1">
-              <span className="w-2 h-2 rounded-full bg-amber-400" /> Top 5
-            </span>
-            <span className="inline-flex items-center gap-1">
-              <span className="w-2 h-2 rounded-full bg-red-400" /> Trailing
-            </span>
-            <span className="inline-flex items-center gap-1">
-              <span className="w-2 h-2 rounded-full bg-slate-300" /> Pending
-            </span>
-          </div>
-        </div>
-
-        <div className="p-3 grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2">
-          {regions.map((reg) => {
-            const st = reg.focusStatus || 'pending';
-            const cardTone =
-              st === 'leading'
-                ? 'border-emerald-300 bg-emerald-50/60 hover:border-emerald-400'
-                : st === 'contending'
-                ? 'border-amber-300 bg-amber-50/50 hover:border-amber-400'
-                : st === 'trailing'
-                ? 'border-red-200 bg-red-50/40 hover:border-red-300'
-                : 'border-slate-200/80 bg-slate-50/40 hover:border-slate-400 hover:bg-white';
-
-            const dotTone =
-              st === 'leading'
-                ? 'bg-emerald-500'
-                : st === 'contending'
-                ? 'bg-amber-400'
-                : st === 'trailing'
-                ? 'bg-red-500'
-                : 'bg-slate-300';
-
-            return (
-              <Link
-                key={reg.id}
-                href={`/regions?region=${reg.id}`}
-                className={`p-2.5 rounded-xl border transition-all no-underline flex flex-col justify-between gap-1.5 ${cardTone}`}
-              >
-                <div className="flex items-center justify-between gap-1">
-                  <span className="font-mono text-[10px] font-black text-slate-700">{reg.code}</span>
-                  <span className={`w-2 h-2 rounded-full shrink-0 ${dotTone}`} />
-                </div>
-                <p className="text-[11px] font-bold text-slate-900 truncate leading-tight">{reg.name}</p>
-                <div className="pt-1 border-t border-black/5 flex items-baseline justify-between gap-1 tabular-nums">
-                  {reg.validVotes && reg.validVotes > 0 ? (
-                    <>
-                      <span className="text-xs font-black text-slate-900">
-                        {(reg.focusVotes ?? 0).toLocaleString()}
-                      </span>
-                      <span className="text-[9px] font-bold text-slate-500">
-                        {reg.focusRank ? `#${reg.focusRank}` : `${reg.focusShare ?? 0}%`}
-                      </span>
-                    </>
-                  ) : (
-                    <>
-                      <span className="text-[10px] font-bold text-slate-600">
-                        {reg.maxVoters.toLocaleString()}
-                      </span>
-                      <span className="text-[9px] text-slate-400">
-                        {reg.centersIn}/{reg.centersTotal}
-                      </span>
-                    </>
-                  )}
-                </div>
-              </Link>
-            );
-          })}
-        </div>
-      </section>
-
-      {/* ==================== FULL 32-CANDIDATE STANDINGS + ACTIVITY FEED ==================== */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-3.5 items-start">
-        <div className="lg:col-span-8">
-          <NationalPieChart
-            candidates={chartCandidates}
-            getNationalVotes={(cid) => votesMap[cid] || 0}
-            totalVotes={totalVotes}
-            reportingCenters={centresIn}
-            totalCenters={centresTotal}
-            turnoutPct={turnoutPct}
-            totalRegistered={totalAlbum}
-          />
-        </div>
-
-        <div className="lg:col-span-4 bg-white border border-slate-200/80 rounded-xl shadow-2xs overflow-hidden">
-          <div className="px-3.5 py-2.5 border-b border-slate-100 flex items-center justify-between gap-2">
-            <div className="flex items-center bg-slate-100 p-0.5 rounded-lg">
-              <button
-                type="button"
-                onClick={() => setActivityTab('incidents')}
-                className={`px-2.5 py-1 rounded-md text-[10px] font-bold cursor-pointer ${
-                  activityTab === 'incidents' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-500'
-                }`}
-              >
-                Incidents ({data.incidents.length})
-              </button>
-              <button
-                type="button"
-                onClick={() => setActivityTab('audit')}
-                className={`px-2.5 py-1 rounded-md text-[10px] font-bold cursor-pointer ${
-                  activityTab === 'audit' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-500'
-                }`}
-              >
-                Audit ({data.auditLogs.length})
-              </button>
-            </div>
-            <Link
-              href={activityTab === 'incidents' ? '/incidents' : '/audit'}
-              className="text-[10px] font-bold text-emerald-700 hover:text-emerald-900 inline-flex items-center gap-0.5 no-underline"
-            >
-              View all <ChevronRight size={11} />
-            </Link>
-          </div>
-
-          <div className="divide-y divide-slate-100 max-h-[380px] overflow-y-auto">
-            {activityTab === 'incidents' ? (
-              data.incidents.length > 0 ? (
-                data.incidents.map((inc) => (
-                  <Link
-                    key={inc.id}
-                    href="/incidents"
-                    className="block px-3.5 py-2.5 hover:bg-slate-50 transition-colors no-underline"
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="inline-flex items-center gap-1 text-[10px] font-bold text-slate-700 truncate">
-                        <AlertTriangle
-                          size={11}
-                          className={
-                            inc.type === 'critical'
-                              ? 'text-red-500 shrink-0'
-                              : inc.type === 'warning'
-                              ? 'text-amber-500 shrink-0'
-                              : 'text-sky-500 shrink-0'
-                          }
-                        />
-                        <span className="truncate">{inc.station}</span>
-                      </span>
-                      <span className="text-[9px] text-slate-400 shrink-0">{inc.time}</span>
-                    </div>
-                    <p className="text-[11px] font-semibold text-slate-900 mt-1 line-clamp-2 leading-snug">
-                      {inc.issue}
-                    </p>
-                  </Link>
-                ))
-              ) : (
-                <div className="py-10 px-4 text-center space-y-1">
-                  <ShieldCheck size={18} className="mx-auto text-emerald-500" />
-                  <p className="text-xs font-semibold text-slate-700">No active alerts</p>
-                  <p className="text-[10px] text-slate-400">All 31 voting centres are currently clear.</p>
-                </div>
-              )
-            ) : data.auditLogs.length > 0 ? (
-              data.auditLogs.map((log) => (
-                <Link
-                  key={log.id}
-                  href="/audit"
-                  className="block px-3.5 py-2.5 hover:bg-slate-50 transition-colors no-underline"
-                >
-                  <div className="flex items-center justify-between gap-2 text-[10px]">
-                    <span className="font-bold text-slate-800 truncate">{log.action}</span>
-                    <span className="text-slate-400 inline-flex items-center gap-0.5 shrink-0">
-                      <Clock size={9} /> {log.time}
-                    </span>
-                  </div>
-                  <p className="text-[10px] text-slate-500 mt-0.5 truncate">
-                    {log.user} · {log.target}
-                  </p>
-                </Link>
-              ))
-            ) : (
-              <div className="py-10 px-4 text-center text-xs text-slate-400">No recent activity yet.</div>
-            )}
-          </div>
-        </div>
+          </Link>
+        </aside>
       </div>
     </div>
   );

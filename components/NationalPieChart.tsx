@@ -139,6 +139,13 @@ export default function NationalPieChart({
     return focusRow ? [...top10.slice(0, 9), focusRow] : top10;
   }, [candidateRows]);
 
+  const getRankBarHex = (rank: number | null) => {
+    if (rank === 1) return '#059669'; // 1st: Green
+    if (rank === 2) return '#f59e0b'; // 2nd: Gold/Amber
+    if (rank === 3) return '#2563eb'; // 3rd: Blue
+    return '#94a3b8'; // 4th+: Slate
+  };
+
   const focusVotes = candidateRows.find((r) => r.isFocus)?.value ?? 0;
   const maxCandidateVotes = Math.max(1, ...candidateRows.map((r) => r.value));
 
@@ -308,7 +315,7 @@ export default function NationalPieChart({
                                 className="h-full rounded-full transition-all duration-500"
                                 style={{
                                   width: `${barWidth}%`,
-                                  backgroundColor: item.isFocus ? '#d97706' : '#64748b',
+                                  backgroundColor: getRankBarHex(item.rank),
                                 }}
                               />
                             </div>
@@ -397,7 +404,7 @@ export default function NationalPieChart({
                   <Tooltip cursor={{ fill: '#fef3c7', opacity: 0.45 }} content={<CustomTooltip />} />
                   <Bar dataKey="value" radius={[0, 5, 5, 0]} background={{ fill: '#f8fafc', radius: 5 }}>
                     {top10ChartData.map((entry) => (
-                      <Cell key={entry.id} fill={entry.isFocus ? '#d97706' : '#0f766e'} fillOpacity={entry.isFocus ? 1 : 0.72} />
+                      <Cell key={entry.id} fill={getRankBarHex(entry.rank)} />
                     ))}
                   </Bar>
                 </BarChart>
