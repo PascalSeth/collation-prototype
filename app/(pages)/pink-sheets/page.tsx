@@ -21,6 +21,13 @@ import {
   MapPin,
   Lock,
   Check,
+  WifiOff,
+  Download,
+  Upload,
+  Share2,
+  Copy,
+  Trash2,
+  CloudUpload,
 } from 'lucide-react';
 import { useEvent } from '../../../lib/EventContext';
 import { isSupervisorOrAbove, canApproveSubmission, ROLE_LABELS } from '../../../lib/rbac';
@@ -32,6 +39,19 @@ import {
   computeFocusPerformance,
   getFocusCandidatePhotoUrl,
 } from '../../../lib/focusCandidate';
+import {
+  OfflinePinkSheetEntry,
+  ParsedPinkSheetCsv,
+  loadOfflineQueue,
+  upsertOfflineQueueEntry,
+  removeOfflineQueueEntry,
+  markOfflineQueueError,
+  buildPinkSheetCsv,
+  buildCsvFilename,
+  shareOrDownloadPinkSheetCsv,
+  buildWhatsAppSummary,
+  parsePinkSheetCsv,
+} from '../../../lib/offlinePinkSheets';
 
 interface PinkSheetItem {
   id: string;
@@ -154,6 +174,24 @@ export default function PinkSheetsPage() {
   const [uploadingImage, setUploadingImage] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
 
+  // Offline Queue + CSV Export / Admin CSV Import
+  const [isOnline, setIsOnline] = useState(true);
+  const [offlineQueue, setOfflineQueue] = useState<OfflinePinkSheetEntry[]>([]);
+  const [syncingOffline, setSyncingOffline] = useState(false);
+  const [backupNotice, setBackupNotice] = useState<string | null>(null);
+  const [csvImportPreview, setCsvImportPreview] = useState<ParsedPinkSheetCsv | null>(null);
+  const [csvImportStationCode, setCsvImportStationCode] = useState('');
+  const [csvImportError, setCsvImportError] = useState('');
+  const [importingCsv, setImportingCsv] = useState(false);
+  const csvFileInputRef = React.useRef<HTMLInputElement | null>(null);
+
+  const showNotice = (msg: string) => {
+    setBackupNotice(msg);
+    window.setTimeout(() => {
+      setBackupNotice((prev) => (prev === msg ? null : prev));
+    }, 5000);
+  };
+
   const candidates = useMemo(() => {
     const list = selectedEvent?.candidates || [];
     return [...list].sort((a: any, b: any) => (a.ballotPosition ?? 999) - (b.ballotPosition ?? 999));
@@ -195,6 +233,74 @@ export default function PinkSheetsPage() {
     const interval = setInterval(() => fetchAll(false), 10000);
     return () => clearInterval(interval);
   }, [selectedEvent?.id]);
+
+  // Sync a single or all offline queued pink sheets when online
+  const syncOfflineQueue = async (singleEntryId?: string) => {
+    const queue = loadOfflineQueue();
+    const targets = singleEntryId ? queue.filter((e) => e.id === singleEntryId) : queue;
+    if (targets.length === 0) return;
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      showNotice('Still offline. Results remain safely stored in browser cache.');
+      return;
+    }
+
+    setSyncingOffline(true);
+    let syncedCount = 0;
+    for (const entry of targets) {
+      try {
+        const res = await fetch('/api/pink-sheets', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            eventId: entry.eventId || selectedEvent?.id,
+            stationCode: entry.stationCode,
+            submittedById: userProfile?.id,
+            rejectedVotes: entry.rejectedVotes || 0,
+            votes: entry.votes,
+            revisionReason: entry.revisionReason || 'Synced from offline browser backup',
+            imageUrls: [],
+          }),
+        });
+        const json = await res.json().catch(() => ({}));
+        if (res.ok) {
+          setOfflineQueue(removeOfflineQueueEntry(entry.id));
+          syncedCount++;
+        } else {
+          setOfflineQueue(markOfflineQueueError(entry.id, json.error || 'Sync rejected by server'));
+        }
+      } catch {
+        setOfflineQueue(markOfflineQueueError(entry.id, 'Network still unreachable'));
+      }
+    }
+
+    setSyncingOffline(false);
+    if (syncedCount > 0) {
+      await fetchAll(false);
+      window.dispatchEvent(new Event('incident-updated'));
+      showNotice(`Synced ${syncedCount} offline centre ${syncedCount === 1 ? 'result' : 'results'} to server.`);
+    }
+  };
+
+  useEffect(() => {
+    setOfflineQueue(loadOfflineQueue());
+    if (typeof window === 'undefined') return;
+
+    setIsOnline(navigator.onLine);
+    const handleOnline = () => {
+      setIsOnline(true);
+      if (loadOfflineQueue().length > 0) {
+        syncOfflineQueue();
+      }
+    };
+    const handleOffline = () => setIsOnline(false);
+
+    window.addEventListener('online', handleOnline);
+    window.addEventListener('offline', handleOffline);
+    return () => {
+      window.removeEventListener('online', handleOnline);
+      window.removeEventListener('offline', handleOffline);
+    };
+  }, [selectedEvent?.id, userProfile?.id]);
 
   // Clean up object preview URL on change/unmount
   useEffect(() => {
@@ -412,9 +518,175 @@ export default function PinkSheetsPage() {
     );
   }, [allStations, stationSearch]);
 
+  const queueCurrentEntryOffline = (station: StationItem, reasonNote?: string) => {
+    const entry: OfflinePinkSheetEntry = {
+      id: `offline-${station.code}-${Date.now()}`,
+      eventId: selectedEvent?.id || '',
+      stationCode: station.code,
+      stationName: station.name,
+      regionName: station.regionName,
+      stationNo: station.stationNo ?? null,
+      registeredVoters: station.registeredVoters || 0,
+      rejectedVotes: rejectedVotes || 0,
+      votes: { ...candidateVotes },
+      revisionReason: reasonNote,
+      savedAt: new Date().toISOString(),
+      agentName: userProfile?.name || '',
+    };
+    const next = upsertOfflineQueueEntry(entry);
+    setOfflineQueue(next);
+  };
+
+  const handleExportModalCsv = async () => {
+    if (!selectedStation) return;
+    const csv = buildPinkSheetCsv({
+      stationCode: selectedStation.code,
+      stationName: selectedStation.name,
+      regionName: selectedStation.regionName,
+      rejectedVotes: rejectedVotes || 0,
+      votes: candidateVotes,
+      candidates,
+    });
+    const filename = buildCsvFilename(selectedStation.code, selectedStation.name);
+    const mode = await shareOrDownloadPinkSheetCsv({
+      csvContent: csv,
+      filename,
+      stationName: selectedStation.name,
+      regionName: selectedStation.regionName,
+    });
+    showNotice(
+      mode === 'shared'
+        ? `Shared CSV for ${selectedStation.name}.`
+        : `Downloaded ${filename} — share it to WhatsApp for admin upload.`
+    );
+  };
+
+  const handleExportOfflineEntryCsv = async (entry: OfflinePinkSheetEntry) => {
+    const csv = buildPinkSheetCsv({
+      stationCode: entry.stationCode,
+      stationName: entry.stationName,
+      regionName: entry.regionName,
+      rejectedVotes: entry.rejectedVotes || 0,
+      votes: entry.votes,
+      candidates,
+    });
+    const filename = buildCsvFilename(entry.stationCode, entry.stationName);
+    const mode = await shareOrDownloadPinkSheetCsv({
+      csvContent: csv,
+      filename,
+      stationName: entry.stationName,
+      regionName: entry.regionName,
+    });
+    showNotice(
+      mode === 'shared'
+        ? `Shared CSV for ${entry.stationName}.`
+        : `Downloaded ${filename} — forward it to the admin WhatsApp group.`
+    );
+  };
+
+  const handleCopyWhatsApp = async (entry: {
+    stationCode: string;
+    stationName: string;
+    regionName: string;
+    registeredVoters: number;
+    rejectedVotes: number;
+    votes: Record<string, number>;
+  }) => {
+    const summary = buildWhatsAppSummary({
+      ...entry,
+      candidates,
+    });
+    try {
+      await navigator.clipboard.writeText(summary);
+      showNotice(`Copied WhatsApp results summary for ${entry.stationName}.`);
+    } catch {
+      showNotice('Could not copy automatically — use Export CSV instead.');
+    }
+  };
+
+  const handleCsvFileSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+
+    setCsvImportError('');
+    try {
+      const text = await file.text();
+      const parsed = parsePinkSheetCsv(text, candidates);
+      if (!parsed.data) {
+        setCsvImportError(parsed.error || 'Could not parse CSV file.');
+        setCsvImportPreview(null);
+        showNotice(parsed.error || 'Could not parse CSV file.');
+        return;
+      }
+
+      const matchedStation = allStations.find(
+        (s) =>
+          s.code.toUpperCase() === parsed.data!.stationCode.toUpperCase() ||
+          (parsed.data!.stationName && s.name.toLowerCase() === parsed.data!.stationName.toLowerCase())
+      );
+
+      setCsvImportPreview(parsed.data);
+      setCsvImportStationCode(matchedStation?.code || parsed.data.stationCode || allStations[0]?.code || '');
+    } catch {
+      showNotice('Failed to read CSV file.');
+    }
+  };
+
+  const handleConfirmCsvImport = async () => {
+    if (!csvImportPreview || !csvImportStationCode) return;
+    setImportingCsv(true);
+    setCsvImportError('');
+    try {
+      const res = await fetch('/api/pink-sheets', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          eventId: selectedEvent?.id,
+          stationCode: csvImportStationCode,
+          submittedById: userProfile?.id,
+          rejectedVotes: csvImportPreview.rejectedVotes || 0,
+          votes: csvImportPreview.votes,
+          submissionMethod: 'CSV_IMPORT',
+          revisionReason: 'Imported from agent CSV backup',
+          imageUrls: [],
+        }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setCsvImportError(json.error || 'Failed to upload CSV results.');
+        setImportingCsv(false);
+        return;
+      }
+
+      const matched = allStations.find((s) => s.code === csvImportStationCode);
+      setCsvImportPreview(null);
+      await fetchAll(false);
+      window.dispatchEvent(new Event('incident-updated'));
+      showNotice(`Imported results for ${matched?.name || csvImportStationCode} successfully.`);
+    } catch {
+      setCsvImportError('Network error while uploading CSV results.');
+    } finally {
+      setImportingCsv(false);
+    }
+  };
+
   async function handleSubmitPinkSheet() {
     if (!selectedStation?.code) {
       setErrorMsg('Please select a voting centre.');
+      return;
+    }
+
+    // If browser is offline right now, save directly to localStorage offline queue
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      queueCurrentEntryOffline(
+        selectedStation,
+        isRevisionMode ? revisionReason.trim() || undefined : undefined
+      );
+      setShowSubmitModal(false);
+      showNotice(
+        `Offline: ${selectedStation.name} saved in browser cache. It will auto-sync when network returns, or export CSV to WhatsApp.`
+      );
       return;
     }
 
@@ -447,8 +719,15 @@ export default function PinkSheetsPage() {
       window.dispatchEvent(new Event('incident-updated'));
       setShowSubmitModal(false);
     } catch (err) {
-      console.error('Pink sheet submit error:', err);
-      setErrorMsg('Network or server error while submitting pink sheet.');
+      console.error('Pink sheet submit network error — saving offline:', err);
+      queueCurrentEntryOffline(
+        selectedStation,
+        isRevisionMode ? revisionReason.trim() || undefined : undefined
+      );
+      setShowSubmitModal(false);
+      showNotice(
+        `Network issue detected: ${selectedStation.name} saved safely in browser cache. Auto-syncs when online, or tap Export CSV to send on WhatsApp.`
+      );
     } finally {
       setSubmitting(false);
       setUploadingImage(false);
@@ -499,6 +778,21 @@ export default function PinkSheetsPage() {
         </div>
 
         <div className="flex items-center gap-1.5 shrink-0">
+          <input
+            ref={csvFileInputRef}
+            type="file"
+            accept=".csv,text/csv"
+            onChange={handleCsvFileSelected}
+            className="hidden"
+          />
+          <button
+            type="button"
+            onClick={() => csvFileInputRef.current?.click()}
+            className="inline-flex items-center gap-1 px-2.5 py-1.5 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200/90 text-[11px] font-bold rounded-lg transition-colors cursor-pointer"
+          >
+            <Upload size={12} />
+            <span>Import CSV</span>
+          </button>
           <button
             type="button"
             onClick={() => openSubmitModalForStation()}
@@ -517,6 +811,109 @@ export default function PinkSheetsPage() {
           </button>
         </div>
       </div>
+
+      {/* Subtle Feedback Notice */}
+      {backupNotice && (
+        <div className="px-3.5 py-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs font-medium flex items-center justify-between gap-2">
+          <span>{backupNotice}</span>
+          <button
+            type="button"
+            onClick={() => setBackupNotice(null)}
+            className="text-emerald-700 hover:text-emerald-950 p-0.5 cursor-pointer border-0 bg-transparent"
+          >
+            <X size={13} />
+          </button>
+        </div>
+      )}
+
+      {/* Offline Status & Local Browser Backup Queue (only visible when offline or items queued) */}
+      {(!isOnline || offlineQueue.length > 0) && (
+        <div className="bg-amber-50/80 border border-amber-200 rounded-xl overflow-hidden">
+          <div className="px-3.5 py-2.5 flex items-center justify-between gap-2 flex-wrap border-b border-amber-200/70">
+            <div className="flex items-center gap-2 text-xs font-bold text-amber-950">
+              <WifiOff size={14} className="text-amber-700 shrink-0" />
+              <span>
+                {!isOnline
+                  ? 'Offline Mode — Results will save in browser cache until network returns'
+                  : `${offlineQueue.length} unsynced centre ${offlineQueue.length === 1 ? 'result' : 'results'} saved in browser cache`}
+              </span>
+            </div>
+            {offlineQueue.length > 0 && (
+              <button
+                type="button"
+                disabled={syncingOffline || !isOnline}
+                onClick={() => syncOfflineQueue()}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-600 hover:bg-amber-700 disabled:opacity-50 text-white text-[11px] font-bold cursor-pointer border-0"
+              >
+                {syncingOffline ? <Loader2 size={11} className="animate-spin" /> : <CloudUpload size={11} />}
+                <span>{syncingOffline ? 'Syncing...' : 'Sync All Now'}</span>
+              </button>
+            )}
+          </div>
+
+          {offlineQueue.length > 0 && (
+            <div className="divide-y divide-amber-200/60">
+              {offlineQueue.map((entry) => {
+                const valid = Object.values(entry.votes).reduce((s, v) => s + (Number(v) || 0), 0);
+                return (
+                  <div
+                    key={entry.id}
+                    className="px-3.5 py-2.5 bg-white/75 flex flex-col sm:flex-row sm:items-center justify-between gap-2"
+                  >
+                    <div className="min-w-0">
+                      <p className="text-xs font-bold text-slate-900 truncate">
+                        {entry.stationName}{' '}
+                        <span className="font-mono text-[10px] font-semibold text-slate-400">
+                          ({entry.stationCode})
+                        </span>
+                      </p>
+                      <p className="text-[11px] text-slate-500 tabular-nums">
+                        {entry.regionName} · {valid.toLocaleString()} valid + {entry.rejectedVotes} rejected
+                        {entry.lastError && (
+                          <span className="text-red-600 font-semibold"> · {entry.lastError}</span>
+                        )}
+                      </p>
+                    </div>
+
+                    <div className="flex items-center gap-1.5 flex-wrap shrink-0">
+                      <button
+                        type="button"
+                        disabled={syncingOffline || !isOnline}
+                        onClick={() => syncOfflineQueue(entry.id)}
+                        className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-emerald-700 hover:bg-emerald-800 disabled:opacity-40 text-white text-[11px] font-bold cursor-pointer border-0"
+                      >
+                        <CloudUpload size={11} /> Sync
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleExportOfflineEntryCsv(entry)}
+                        className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 text-[11px] font-semibold cursor-pointer"
+                      >
+                        <Share2 size={11} /> Export CSV
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleCopyWhatsApp(entry)}
+                        className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 text-[11px] font-semibold cursor-pointer"
+                      >
+                        <Copy size={11} /> WhatsApp
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setOfflineQueue(removeOfflineQueueEntry(entry.id))}
+                        aria-label="Remove offline entry"
+                        className="p-1 rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50 border-0 bg-transparent cursor-pointer"
+                      >
+                        <Trash2 size={12} />
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Unified Segmented KPI Strip */}
       <div className="bg-white rounded-xl border border-slate-200/80 shadow-2xs overflow-hidden">
@@ -1298,13 +1695,23 @@ export default function PinkSheetsPage() {
             </div>
 
             {/* Modal Footer */}
-            <div className="px-4 py-3 bg-slate-50 border-t border-slate-100 flex items-center gap-2 shrink-0">
+            <div className="px-4 py-3 bg-slate-50 border-t border-slate-100 flex items-center gap-2 shrink-0 flex-wrap">
               <button
                 type="button"
                 onClick={() => setShowSubmitModal(false)}
-                className="px-4 py-2 bg-white hover:bg-slate-100 text-slate-600 border border-slate-200 text-xs font-bold rounded-xl cursor-pointer"
+                className="px-3.5 py-2 bg-white hover:bg-slate-100 text-slate-600 border border-slate-200 text-xs font-bold rounded-xl cursor-pointer"
               >
                 Cancel
+              </button>
+              <button
+                type="button"
+                disabled={!selectedStation?.code}
+                onClick={handleExportModalCsv}
+                title="Download or share CSV to WhatsApp for admin upload"
+                className="inline-flex items-center gap-1 px-3 py-2 bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 text-xs font-bold rounded-xl disabled:opacity-40 cursor-pointer"
+              >
+                <Download size={13} />
+                <span>Export CSV</span>
               </button>
               <button
                 type="button"
@@ -1317,10 +1724,172 @@ export default function PinkSheetsPage() {
                     <Loader2 size={13} className="animate-spin" />
                     <span>Saving results...</span>
                   </>
+                ) : !isOnline ? (
+                  'Save Offline (Browser Cache)'
                 ) : isRevisionMode ? (
                   'Save Updated Results'
                 ) : (
                   'Save Results'
+                )}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ===================================================================== */}
+      {/* ADMIN CSV IMPORT PREVIEW MODAL                                        */}
+      {/* ===================================================================== */}
+      {csvImportPreview && (
+        <div
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center sm:p-4 bg-black/55 backdrop-blur-xs"
+          onClick={() => !importingCsv && setCsvImportPreview(null)}
+        >
+          <div
+            className="bg-white w-full sm:max-w-lg rounded-t-2xl sm:rounded-2xl shadow-2xl border border-slate-200 overflow-hidden flex flex-col max-h-[90dvh]"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="px-4 py-3 border-b border-slate-100 flex items-center justify-between gap-2">
+              <div>
+                <h2 className="text-sm font-extrabold text-slate-900">Import Agent CSV Results</h2>
+                <p className="text-[11px] text-slate-500 mt-0.5">
+                  Review matched voting centre &amp; totals before saving
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => !importingCsv && setCsvImportPreview(null)}
+                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 border-0 bg-transparent cursor-pointer"
+              >
+                <X size={15} />
+              </button>
+            </div>
+
+            <div className="p-4 space-y-4 overflow-y-auto">
+              {csvImportError && (
+                <div className="px-3 py-2 rounded-lg bg-red-50 border border-red-200 text-red-700 text-xs font-medium">
+                  {csvImportError}
+                </div>
+              )}
+
+              <div>
+                <label className="block text-[11px] font-bold text-slate-600 mb-1">
+                  Target Voting Centre
+                </label>
+                <select
+                  value={csvImportStationCode}
+                  onChange={(e) => setCsvImportStationCode(e.target.value)}
+                  className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-800 focus:outline-none focus:border-slate-900"
+                >
+                  {allStations.map((st) => (
+                    <option key={st.id} value={st.code}>
+                      {st.stationNo ? `PS #${String(st.stationNo).padStart(2, '0')} — ` : ''}
+                      {st.name} ({st.regionName} · {st.registeredVoters} album)
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              {(() => {
+                const targetStation = allStations.find((s) => s.code === csvImportStationCode);
+                const maxV = targetStation?.registeredVoters || 0;
+                const isOver = maxV > 0 && csvImportPreview.totalVotesCast > maxV;
+                const focusCode = findFocusCandidate(candidates)?.code || FOCUS_CANDIDATE.code;
+                const focusVotes = csvImportPreview.votes[focusCode] || 0;
+                const nonZeroRows = candidates
+                  .map((c: any) => ({
+                    code: c.code,
+                    name: c.shortName || c.name,
+                    pos: c.ballotPosition,
+                    votes: csvImportPreview.votes[c.code] || 0,
+                  }))
+                  .filter((r) => r.votes > 0)
+                  .sort((a, b) => b.votes - a.votes);
+
+                return (
+                  <>
+                    <div className="grid grid-cols-3 gap-2 text-center tabular-nums">
+                      <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-100">
+                        <p className="text-[10px] text-slate-400 font-semibold">Valid Votes</p>
+                        <p className="text-base font-black text-slate-900 mt-0.5">
+                          {csvImportPreview.validVotes.toLocaleString()}
+                        </p>
+                      </div>
+                      <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-100">
+                        <p className="text-[10px] text-slate-400 font-semibold">Rejected</p>
+                        <p className="text-base font-black text-slate-900 mt-0.5">
+                          {csvImportPreview.rejectedVotes.toLocaleString()}
+                        </p>
+                      </div>
+                      <div className="p-2.5 rounded-xl bg-emerald-50 border border-emerald-200/70">
+                        <p className="text-[10px] text-emerald-700 font-bold">Ballot #8</p>
+                        <p className="text-base font-black text-emerald-900 mt-0.5">
+                          {focusVotes.toLocaleString()}
+                        </p>
+                      </div>
+                    </div>
+
+                    {isOver && (
+                      <div className="px-3 py-2 rounded-lg bg-red-50 border border-red-200 text-red-700 text-xs font-semibold flex items-center gap-2">
+                        <AlertTriangle size={14} className="shrink-0" />
+                        <span>
+                          Over-voting: {csvImportPreview.totalVotesCast.toLocaleString()} cast exceeds album max ({maxV.toLocaleString()}).
+                        </span>
+                      </div>
+                    )}
+
+                    <div className="border border-slate-100 rounded-xl divide-y divide-slate-100 max-h-48 overflow-y-auto">
+                      {nonZeroRows.length > 0 ? (
+                        nonZeroRows.map((row) => (
+                          <div
+                            key={row.code}
+                            className="px-3 py-2 flex items-center justify-between text-xs tabular-nums"
+                          >
+                            <span className="font-semibold text-slate-700">
+                              <span className="text-slate-400 font-mono mr-1.5">#{row.pos}</span>
+                              {row.name}
+                            </span>
+                            <span className="font-extrabold text-slate-900">
+                              {row.votes.toLocaleString()}
+                            </span>
+                          </div>
+                        ))
+                      ) : (
+                        <p className="p-4 text-center text-xs text-slate-400">
+                          All candidate votes in this CSV are 0.
+                        </p>
+                      )}
+                    </div>
+                  </>
+                );
+              })()}
+            </div>
+
+            <div className="px-4 py-3 bg-slate-50 border-t border-slate-100 flex items-center gap-2">
+              <button
+                type="button"
+                disabled={importingCsv}
+                onClick={() => setCsvImportPreview(null)}
+                className="px-4 py-2 bg-white hover:bg-slate-100 text-slate-600 border border-slate-200 text-xs font-bold rounded-xl cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={importingCsv || !csvImportStationCode}
+                onClick={handleConfirmCsvImport}
+                className="flex-1 py-2 bg-emerald-800 hover:bg-emerald-900 text-white text-xs font-extrabold rounded-xl disabled:opacity-40 border-0 cursor-pointer flex items-center justify-center gap-1.5"
+              >
+                {importingCsv ? (
+                  <>
+                    <Loader2 size={13} className="animate-spin" />
+                    <span>Uploading CSV...</span>
+                  </>
+                ) : (
+                  <>
+                    <Upload size={13} />
+                    <span>Confirm &amp; Save Results</span>
+                  </>
                 )}
               </button>
             </div>
