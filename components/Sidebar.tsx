@@ -100,7 +100,7 @@ function Sidebar({ isCollapsed, setIsCollapsed, isMobileOpen, onCloseMobile }: S
     { href: '/pink-sheets', label: 'Pink Sheets', icon: FileText },
     { href: '/verification', label: 'Verification', icon: ShieldCheck },
     { href: '/regions', label: 'Regional Map', icon: Globe },
-    { href: '/agents', label: 'Team Nii Tan', icon: Users },
+    { href: '/agents', label: 'Agents', icon: Users },
     {
       href: '/incidents',
       label: 'Incidents & Flags',
