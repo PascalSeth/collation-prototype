@@ -256,7 +256,17 @@ export default function OverviewDashboardPage() {
   const staffingPct =
     centresTotal > 0 ? Math.round(((focus?.staffedCentersCount || 0) / centresTotal) * 100) : 0;
 
-  // Top 5 rivals + Ballot #8 for clean head-to-head view
+  // Compute true competition rank across all 32 candidates, then slice Top 5 rivals + Ballot #8
+  const nationalRankMap = useMemo(() => {
+    const m = new Map<string, number>();
+    if (!hasVotes) return m;
+    for (const c of candidates) {
+      const rank = candidates.filter((other) => other.nationalVotes > c.nationalVotes).length + 1;
+      m.set(c.id, rank);
+    }
+    return m;
+  }, [candidates, hasVotes]);
+
   const raceRows = useMemo(() => {
     if (!hasVotes) return [];
     const ranked = [...candidates].sort(
@@ -601,7 +611,7 @@ export default function OverviewDashboardPage() {
                   {/* Clean Head-to-Head Leaderboard */}
                   <div className="divide-y divide-slate-100">
                     {raceRows.map((c, idx) => {
-                      const rank = idx + 1;
+                      const rank = nationalRankMap.get(c.id) ?? idx + 1;
                       const theme = getPositionTheme(rank);
                       const isFocus = isFocusCandidate(c);
                       const pct = totalVotes > 0 ? ((c.nationalVotes / totalVotes) * 100).toFixed(1) : '0.0';
