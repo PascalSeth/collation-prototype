@@ -1,22 +1,48 @@
 'use client'
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import {
-  FileText, CheckCircle2, Clock, XCircle, AlertTriangle,
-  Search, Filter, Plus, Eye, Download, ShieldCheck,
-  RefreshCw, Loader2, Image as ImageIcon, Check, X,
-  User, Lock, Sparkles, MapPin, Calculator, Key, History, Edit3, ArrowRight,
-  Layers, LayoutGrid, Table, CheckSquare, Shield, HelpCircle, ExternalLink, ChevronRight
+  FileText,
+  CheckCircle2,
+  XCircle,
+  AlertTriangle,
+  Search,
+  Plus,
+  Eye,
+  ShieldCheck,
+  RefreshCw,
+  Loader2,
+  Image as ImageIcon,
+  X,
+  Key,
+  History,
+  Edit3,
+  Camera,
+  ExternalLink,
+  MapPin,
+  Lock,
+  Check,
 } from 'lucide-react';
 import { useEvent } from '../../../lib/EventContext';
-import { isSupervisorOrAbove, isAgentOrObserver, canApproveSubmission, ROLE_LABELS } from '../../../lib/rbac';
+import { isSupervisorOrAbove, canApproveSubmission, ROLE_LABELS } from '../../../lib/rbac';
 import CandidateAvatar from '../../../components/CandidateAvatar';
+import {
+  FOCUS_CANDIDATE,
+  findFocusCandidate,
+  isFocusCandidate,
+  computeFocusPerformance,
+  getFocusCandidatePhotoUrl,
+} from '../../../lib/focusCandidate';
 
 interface PinkSheetItem {
   id: string;
   stationCode: string;
   stationName: string;
+  centreNo?: number | null;
+  stationNo?: number | null;
+  registeredVoters?: number;
   constituency: string;
   region: string;
+  regionCode?: string;
   submittedById?: string;
   submittedBy: string;
   submittedAt: string;
@@ -30,278 +56,373 @@ interface PinkSheetItem {
   submissionMethod: string;
   votes: Record<string, number>;
   isRevised?: boolean;
-  revisionReason?: string;
-  revisionDate?: string;
+  revisionReason?: string | null;
+  revisionDate?: string | null;
   beforeVotes?: Record<string, number> | null;
   afterVotes?: Record<string, number> | null;
-  auditHistory?: { id: string; user: string; action: string; actionLabel: string; reason?: string; time: string }[];
+  auditHistory?: { id: string; user: string; action: string; actionLabel?: string | null; reason?: string | null; time: string }[];
+}
+
+interface StationItem {
+  id: string;
+  code: string;
+  name: string;
+  centreNo?: number | null;
+  stationNo?: number | null;
+  registeredVoters: number;
+  regionId?: string;
+  regionName: string;
+  regionCode?: string;
+  constituencyName?: string;
+}
+
+interface UserProfile {
+  id: string;
+  name: string;
+  email: string;
+  role: string;
+  assignedStationCode?: string;
+  assignedStationName?: string;
+  assignedConstituencyName?: string;
+  assignedRegionName?: string;
+  registeredVoters?: number;
+}
+
+function StatusBadge({ status, overVoting }: { status: string; overVoting?: boolean }) {
+  if (overVoting) {
+    return (
+      <span className="px-1.5 py-0.5 text-[9px] font-extrabold rounded-md border bg-red-50 text-red-700 border-red-200 whitespace-nowrap">
+        OVER-VOTING
+      </span>
+    );
+  }
+  const styles: Record<string, string> = {
+    VERIFIED: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+    PENDING: 'bg-amber-50 text-amber-700 border-amber-200',
+    REJECTED: 'bg-red-50 text-red-700 border-red-200',
+    AWAITING: 'bg-slate-100 text-slate-500 border-slate-200',
+  };
+  const labels: Record<string, string> = {
+    VERIFIED: 'Verified',
+    PENDING: 'Pending',
+    REJECTED: 'Rejected',
+    AWAITING: 'Awaiting',
+  };
+  return (
+    <span className={`px-1.5 py-0.5 text-[9px] font-bold rounded-md border whitespace-nowrap ${styles[status] || styles.AWAITING}`}>
+      {labels[status] || status}
+    </span>
+  );
 }
 
 export default function PinkSheetsPage() {
   const { selectedEvent } = useEvent();
   const [pinkSheets, setPinkSheets] = useState<PinkSheetItem[]>([]);
+  const [allStations, setAllStations] = useState<StationItem[]>([]);
+  const [userProfile, setUserProfile] = useState<UserProfile | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+
+  // Page view & filters
+  const [activeView, setActiveView] = useState<'centres' | 'sheets'>('centres');
   const [search, setSearch] = useState('');
+  const [regionFilter, setRegionFilter] = useState('All');
   const [statusFilter, setStatusFilter] = useState('All');
-  const [viewMode, setViewMode] = useState<'grid' | 'table'>('grid');
 
-  // Statement Detail Dossier Modal
+  // Verification Dossier Modal
   const [selectedSheet, setSelectedSheet] = useState<PinkSheetItem | null>(null);
+  const [dossierTab, setDossierTab] = useState<'tally' | 'diff' | 'history'>('tally');
+  const [showZeroInDossier, setShowZeroInDossier] = useState(false);
+  const [supervisorNotes, setSupervisorNotes] = useState('');
+  const [processingDecision, setProcessingDecision] = useState(false);
 
-  // Supervisor Audit Trail Modal state
-  const [auditSheet, setAuditSheet] = useState<PinkSheetItem | null>(null);
-  const [supervisorNotes, setSupervisorNotes] = useState<string>('');
-  const [processingDecision, setProcessingDecision] = useState<boolean>(false);
-
-  // User Session state
-  const [userProfile, setUserProfile] = useState<{
-    id: string;
-    name: string;
-    email: string;
-    role: string;
-    assignedStationCode?: string;
-    assignedStationName?: string;
-    assignedConstituencyName?: string;
-    assignedRegionName?: string;
-    registeredVoters?: number;
-  } | null>(null);
-
-  // Polling Centers list for selection
-  const [allStations, setAllStations] = useState<any[]>([]);
-  const [selectedStation, setSelectedStation] = useState<any | null>(null);
-  const [stationSearch, setStationSearch] = useState<string>('');
-  const [isStationDropdownOpen, setIsStationDropdownOpen] = useState<boolean>(false);
-
-  // New submission / Revision modal
+  // Submission / Revision Modal
   const [showSubmitModal, setShowSubmitModal] = useState(false);
   const [isRevisionMode, setIsRevisionMode] = useState(false);
-  const [submitting, setSubmitting] = useState(false);
-  const [uploadingImage, setUploadingImage] = useState(false);
-  const [uploadedImageUrl, setUploadedImageUrl] = useState('');
-
-  // Structured Candidate Votes Map { [candidateCode]: votesNumber }
+  const [selectedStation, setSelectedStation] = useState<StationItem | null>(null);
+  const [stationSearch, setStationSearch] = useState('');
+  const [isStationPickerOpen, setIsStationPickerOpen] = useState(false);
+  const [candidateSearch, setCandidateSearch] = useState('');
+  const [onlyEnteredCandidates, setOnlyEnteredCandidates] = useState(false);
   const [candidateVotes, setCandidateVotes] = useState<Record<string, number>>({});
   const [rejectedVotes, setRejectedVotes] = useState<number>(0);
-  const [agentPin, setAgentPin] = useState<string>('');
-  const [revisionReason, setRevisionReason] = useState<string>('');
-  const [selectedStationCode, setSelectedStationCode] = useState<string>('');
-  const [errorMsg, setErrorMsg] = useState<string>('');
-
-  // Deferred File upload state
+  const [revisionReason, setRevisionReason] = useState('');
+  const [agentPassword, setAgentPassword] = useState('');
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [previewUrl, setPreviewUrl] = useState<string>('');
+  const [submitting, setSubmitting] = useState(false);
+  const [uploadingImage, setUploadingImage] = useState(false);
+  const [errorMsg, setErrorMsg] = useState('');
 
-  const fetchPinkSheets = async (isManual = false) => {
+  const candidates = useMemo(() => {
+    const list = selectedEvent?.candidates || [];
+    return [...list].sort((a: any, b: any) => (a.ballotPosition ?? 999) - (b.ballotPosition ?? 999));
+  }, [selectedEvent?.candidates]);
+
+  const isSupervisor = isSupervisorOrAbove(userProfile?.role);
+
+  const fetchAll = async (isManual = false) => {
     if (isManual) setRefreshing(true);
     try {
-      const url = selectedEvent?.id ? `/api/pink-sheets?eventId=${selectedEvent.id}` : '/api/pink-sheets';
-      const res = await fetch(url);
-      if (res.ok) {
-        const data = await res.json();
-        setPinkSheets(data || []);
-        // Update selected sheet if open
-        if (selectedSheet) {
-          const updated = (data || []).find((p: PinkSheetItem) => p.id === selectedSheet.id);
-          if (updated) setSelectedSheet(updated);
-        }
+      const evQuery = selectedEvent?.id ? `?eventId=${selectedEvent.id}` : '';
+      const [sheetsRes, stationsRes, profRes] = await Promise.all([
+        fetch(`/api/pink-sheets${evQuery}`),
+        fetch(`/api/setup/centers${evQuery}`),
+        fetch('/api/auth/profile'),
+      ]);
+
+      if (sheetsRes.ok) {
+        const data: PinkSheetItem[] = (await sheetsRes.json()) || [];
+        setPinkSheets(data);
+        setSelectedSheet((prev) => (prev ? data.find((p) => p.id === prev.id) || null : null));
+      }
+      if (stationsRes.ok) {
+        setAllStations((await stationsRes.json()) || []);
+      }
+      if (profRes.ok) {
+        setUserProfile(await profRes.json());
       }
     } catch (err) {
-      console.error('Error fetching pink sheets:', err);
+      console.error('Error loading pink sheets workspace:', err);
     } finally {
       setLoading(false);
       setRefreshing(false);
     }
   };
 
-  const fetchProfileAndStations = async () => {
-    try {
-      const profRes = await fetch('/api/auth/profile');
-      if (profRes.ok) {
-        const profData = await profRes.json();
-        setUserProfile(profData);
-      }
-      const stUrl = selectedEvent?.id ? `/api/setup/centers?eventId=${selectedEvent.id}` : '/api/setup/centers';
-      const stRes = await fetch(stUrl);
-      if (stRes.ok) {
-        const stData = await stRes.json();
-        setAllStations(stData || []);
-      }
-    } catch (err) {
-      console.error(err);
-    }
-  };
-
   useEffect(() => {
-    fetchPinkSheets();
-    fetchProfileAndStations();
-
-    // Auto-poll pink sheets every 8 seconds
-    const interval = setInterval(fetchPinkSheets, 8000);
+    fetchAll();
+    const interval = setInterval(() => fetchAll(false), 10000);
     return () => clearInterval(interval);
   }, [selectedEvent?.id]);
 
-  const candidates = selectedEvent.candidates || [];
-  const isSupervisor = isSupervisorOrAbove(userProfile?.role);
+  // Clean up object preview URL on change/unmount
+  useEffect(() => {
+    return () => {
+      if (previewUrl) URL.revokeObjectURL(previewUrl);
+    };
+  }, [previewUrl]);
 
-  // Calculate totals dynamically
-  const calculatedValidVotes = Object.values(candidateVotes).reduce((sum, v) => sum + (v || 0), 0);
-  const calculatedTotalVotesCast = calculatedValidVotes + (rejectedVotes || 0);
+  const sheetByStationCode = useMemo(() => {
+    const map = new Map<string, PinkSheetItem>();
+    pinkSheets.forEach((s) => map.set(s.stationCode, s));
+    return map;
+  }, [pinkSheets]);
 
-  const filtered = pinkSheets.filter(ps => {
-    const q = search.toLowerCase();
-    const matchQ = ps.stationName.toLowerCase().includes(q) ||
-      ps.stationCode.toLowerCase().includes(q) ||
-      ps.constituency.toLowerCase().includes(q) ||
-      ps.region.toLowerCase().includes(q) ||
-      ps.submittedBy.toLowerCase().includes(q);
+  const uniqueRegions = useMemo(() => {
+    const set = new Set<string>();
+    allStations.forEach((s) => {
+      if (s.regionName) set.add(s.regionName);
+    });
+    pinkSheets.forEach((p) => {
+      if (p.region) set.add(p.region);
+    });
+    return ['All', ...Array.from(set).sort()];
+  }, [allStations, pinkSheets]);
 
-    const matchStatus = statusFilter === 'All' || ps.status === statusFilter;
-    return matchQ && matchStatus;
-  });
+  const focusCandidate = useMemo(() => findFocusCandidate(candidates as any[]), [candidates]);
 
-  const filteredStations = allStations.filter(s => {
-    if (s.isExcluded) return false;
-    const q = stationSearch.toLowerCase();
-    return !q || s.name.toLowerCase().includes(q) ||
-      s.code.toLowerCase().includes(q) ||
-      (s.constituencyName && s.constituencyName.toLowerCase().includes(q)) ||
-      (s.regionName && s.regionName.toLowerCase().includes(q));
-  });
+  // KPI metrics + Ballot #8 aggregate across submitted non-rejected sheets
+  const totalCentres = allStations.length || selectedEvent?.totalVotingCenters || 0;
+  const submittedCount = pinkSheets.length;
+  const verifiedCount = pinkSheets.filter((p) => p.status === 'VERIFIED').length;
+  const pendingCount = pinkSheets.filter((p) => p.status === 'PENDING').length;
+  const flaggedCount = pinkSheets.filter((p) => p.overVoting || p.status === 'REJECTED').length;
+  const coveragePct = totalCentres > 0 ? Math.min(100, (submittedCount / totalCentres) * 100) : 0;
 
-  function selectStation(st: any) {
-    setSelectedStation(st);
-    setSelectedStationCode(st.code);
-    setIsStationDropdownOpen(false);
-    setStationSearch('');
+  const focusSheetTotals = useMemo(() => {
+    let totalFocusVotes = 0;
+    let totalValid = 0;
+    let centresLeading = 0;
+    for (const ps of pinkSheets) {
+      if (ps.status === 'REJECTED') continue;
+      const perf = computeFocusPerformance(candidates as any[], ps.votes, ps.valid);
+      totalFocusVotes += perf.focusVotes;
+      totalValid += ps.valid || 0;
+      if (perf.isFocusLeading) centresLeading++;
+    }
+    const share = totalValid > 0 ? ((totalFocusVotes / totalValid) * 100).toFixed(1) : '0.0';
+    return { totalFocusVotes, share, centresLeading };
+  }, [pinkSheets, candidates]);
+
+  // Filtered Centres list
+  const filteredCentres = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return allStations.filter((st) => {
+      const sheet = sheetByStationCode.get(st.code);
+      const effectiveStatus = sheet ? (sheet.overVoting ? 'FLAGGED' : sheet.status) : 'AWAITING';
+
+      const matchQ =
+        !q ||
+        st.name.toLowerCase().includes(q) ||
+        st.code.toLowerCase().includes(q) ||
+        st.regionName.toLowerCase().includes(q) ||
+        (st.stationNo != null && (`ps #${st.stationNo}`.includes(q) || String(st.stationNo) === q));
+      const matchReg = regionFilter === 'All' || st.regionName === regionFilter;
+      const matchStatus =
+        statusFilter === 'All' ||
+        (statusFilter === 'FLAGGED' ? Boolean(sheet?.overVoting || sheet?.status === 'REJECTED') : effectiveStatus === statusFilter);
+
+      return matchQ && matchReg && matchStatus;
+    });
+  }, [allStations, sheetByStationCode, search, regionFilter, statusFilter]);
+
+  // Filtered Submitted Sheets
+  const filteredSheets = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return pinkSheets.filter((ps) => {
+      const matchQ =
+        !q ||
+        ps.stationName.toLowerCase().includes(q) ||
+        ps.stationCode.toLowerCase().includes(q) ||
+        ps.region.toLowerCase().includes(q) ||
+        ps.submittedBy.toLowerCase().includes(q);
+      const matchReg = regionFilter === 'All' || ps.region === regionFilter;
+      const matchStatus =
+        statusFilter === 'All' ||
+        statusFilter === 'AWAITING' ||
+        (statusFilter === 'FLAGGED' ? ps.overVoting || ps.status === 'REJECTED' : ps.status === statusFilter);
+      return matchQ && matchReg && matchStatus;
+    });
+  }, [pinkSheets, search, regionFilter, statusFilter]);
+
+  // Modal helpers
+  function loadStationIntoModal(station: StationItem | null) {
+    setSelectedStation(station);
     setErrorMsg('');
+    setRevisionReason('');
+    setCandidateSearch('');
+    setOnlyEnteredCandidates(false);
+    setIsStationPickerOpen(false);
+    setStationSearch('');
 
-    // Detect if Pink Sheet already exists for this station code
-    const existing = pinkSheets.find(p => p.stationCode === st.code);
+    if (!station) {
+      setIsRevisionMode(false);
+      setCandidateVotes({});
+      setRejectedVotes(0);
+      return;
+    }
+
+    const existing = sheetByStationCode.get(station.code);
     if (existing) {
       setIsRevisionMode(true);
-      setCandidateVotes(existing.votes || {});
+      setCandidateVotes({ ...(existing.votes || {}) });
       setRejectedVotes(existing.rejected || 0);
-      setRevisionReason('');
     } else {
       setIsRevisionMode(false);
       setCandidateVotes({});
       setRejectedVotes(0);
-      setRevisionReason('');
     }
   }
 
-  // Overview Counts
-  const totalCount = pinkSheets.length;
-  const verifiedCount = pinkSheets.filter(p => p.status === 'VERIFIED').length;
-  const pendingCount = pinkSheets.filter(p => p.status === 'PENDING').length;
-  const flaggedCount = pinkSheets.filter(p => p.status === 'FLAGGED' || p.overVoting).length;
-
-  function openSubmitModal() {
-    setErrorMsg('');
-    setAgentPin('');
-    setRevisionReason('');
+  function openSubmitModalForStation(station?: StationItem) {
     setSelectedFile(null);
-    setUploadedImageUrl('');
-    setIsStationDropdownOpen(false);
-    setStationSearch('');
+    if (previewUrl) {
+      URL.revokeObjectURL(previewUrl);
+      setPreviewUrl('');
+    }
+    setAgentPassword('');
 
-    if (userProfile?.assignedStationCode) {
-      const targetCode = userProfile.assignedStationCode;
-      setSelectedStationCode(targetCode);
-      const matched = allStations.find(s => s.code === targetCode) || {
-        code: targetCode,
-        name: userProfile.assignedStationName || 'Assigned Polling Station',
-        constituencyName: userProfile.assignedConstituencyName || '',
+    if (userProfile?.assignedStationCode && !isSupervisor) {
+      const assigned = allStations.find((s) => s.code === userProfile.assignedStationCode) || {
+        id: userProfile.assignedStationCode,
+        code: userProfile.assignedStationCode,
+        name: userProfile.assignedStationName || 'Assigned Centre',
         regionName: userProfile.assignedRegionName || '',
-        registeredVoters: userProfile.registeredVoters || 0
+        constituencyName: userProfile.assignedConstituencyName || '',
+        registeredVoters: userProfile.registeredVoters || 0,
       };
-      setSelectedStation(matched);
-
-      const existing = pinkSheets.find(p => p.stationCode === targetCode);
-      if (existing) {
-        setIsRevisionMode(true);
-        setCandidateVotes(existing.votes || {});
-        setRejectedVotes(existing.rejected || 0);
-      } else {
-        setIsRevisionMode(false);
-        setCandidateVotes({});
-        setRejectedVotes(0);
-      }
+      loadStationIntoModal(assigned);
+    } else if (station) {
+      loadStationIntoModal(station);
     } else {
-      // Super Admin or Supervisor without assigned station
-      if (allStations.length > 0) {
-        selectStation(allStations[0]);
-      } else {
-        setSelectedStation(null);
-        setSelectedStationCode('');
-        setIsRevisionMode(false);
-        setCandidateVotes({});
-        setRejectedVotes(0);
-      }
+      const firstUnreported = allStations.find((s) => !sheetByStationCode.has(s.code)) || allStations[0] || null;
+      loadStationIntoModal(firstUnreported);
     }
 
     setShowSubmitModal(true);
   }
 
-  function handleFileSelect(e: React.ChangeEvent<HTMLInputElement>) {
+  function openDossier(sheet: PinkSheetItem, initialTab: 'tally' | 'diff' | 'history' = 'tally') {
+    setSelectedSheet(sheet);
+    setDossierTab(initialTab);
+    setShowZeroInDossier(false);
+    setSupervisorNotes('');
+  }
+
+  function handleFileChange(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
-    if (file) {
-      setSelectedFile(file);
-      setErrorMsg('');
-    }
+    if (!file) return;
+    if (previewUrl) URL.revokeObjectURL(previewUrl);
+    setSelectedFile(file);
+    setPreviewUrl(URL.createObjectURL(file));
+    setErrorMsg('');
   }
 
-  async function updateStatus(id: string, status: 'VERIFIED' | 'REJECTED', notes?: string) {
-    setProcessingDecision(true);
-    try {
-      const res = await fetch('/api/pink-sheets', {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          id,
-          status,
-          supervisorNotes: notes || supervisorNotes,
-          supervisorId: userProfile?.id,
-        })
-      });
-      if (res.ok) {
-        await fetchPinkSheets();
-        if (selectedSheet?.id === id) {
-          setSelectedSheet(p => p ? { ...p, status } : null);
-        }
-        if (auditSheet?.id === id) {
-          setAuditSheet(null);
-          setSupervisorNotes('');
-        }
-      } else {
-        const errJson = await res.json();
-        alert(errJson.error || 'Failed to update statement status');
-      }
-    } catch (err) {
-      console.error(err);
-      alert('Network or server error while updating status');
-    } finally {
-      setProcessingDecision(false);
-    }
+  function clearSelectedFile() {
+    if (previewUrl) URL.revokeObjectURL(previewUrl);
+    setSelectedFile(null);
+    setPreviewUrl('');
   }
 
-  async function handleSubmitNew() {
-    const effectiveStationCode = selectedStationCode || userProfile?.assignedStationCode || '';
+  // Live math calculation in Submit Modal
+  const calculatedValidVotes = useMemo(
+    () => Object.values(candidateVotes).reduce((sum, v) => sum + (Number(v) || 0), 0),
+    [candidateVotes]
+  );
+  const calculatedTotalCast = calculatedValidVotes + (Number(rejectedVotes) || 0);
+  const activeMaxVoters = selectedStation?.registeredVoters || userProfile?.registeredVoters || 0;
+  const isOverVoting = activeMaxVoters > 0 && calculatedTotalCast > activeMaxVoters;
+  const remainingAlbumVotes = Math.max(0, activeMaxVoters - calculatedTotalCast);
+  const castPctOfMax = activeMaxVoters > 0 ? Math.min(100, (calculatedTotalCast / activeMaxVoters) * 100) : 0;
 
-    if (!effectiveStationCode) {
-      setErrorMsg('Please select a polling station.');
+  // Live Ballot #8 performance inside Submit/Revise modal
+  const modalFocusPerf = useMemo(
+    () => computeFocusPerformance(candidates as any[], candidateVotes, calculatedValidVotes),
+    [candidates, candidateVotes, calculatedValidVotes]
+  );
+
+  const modalFilteredCandidates = useMemo(() => {
+    const q = candidateSearch.trim().toLowerCase();
+    return candidates.filter((c: any, idx: number) => {
+      if (focusCandidate && c.id === focusCandidate.id) return false;
+      const ballotPos = c.ballotPosition ?? idx + 1;
+      const votes = candidateVotes[c.code] || 0;
+      if (onlyEnteredCandidates && votes <= 0) return false;
+      if (!q) return true;
+      return (
+        c.name.toLowerCase().includes(q) ||
+        c.shortName.toLowerCase().includes(q) ||
+        c.code.toLowerCase().includes(q) ||
+        String(ballotPos) === q ||
+        `#${ballotPos}` === q
+      );
+    });
+  }, [candidates, focusCandidate, candidateSearch, onlyEnteredCandidates, candidateVotes]);
+
+  const pickerFilteredStations = useMemo(() => {
+    const q = stationSearch.trim().toLowerCase();
+    if (!q) return allStations;
+    return allStations.filter(
+      (s) =>
+        s.name.toLowerCase().includes(q) ||
+        s.code.toLowerCase().includes(q) ||
+        s.regionName.toLowerCase().includes(q) ||
+        (s.stationNo != null && (`ps #${s.stationNo}`.includes(q) || String(s.stationNo) === q))
+    );
+  }, [allStations, stationSearch]);
+
+  async function handleSubmitPinkSheet() {
+    if (!selectedStation?.code) {
+      setErrorMsg('Please select a voting centre.');
       return;
     }
-
-    const isSuperOrAdmin = isSupervisorOrAbove(userProfile?.role);
-
-    if (!isSuperOrAdmin && (!agentPin || agentPin.length < 6)) {
-      setErrorMsg('Please enter your 6-digit Event Security PIN');
+    if (!isSupervisor && !agentPassword) {
+      setErrorMsg('Please enter your account password to authorize this submission.');
       return;
     }
-
-    if (isRevisionMode && (!revisionReason || !revisionReason.trim())) {
-      setErrorMsg('A mandatory reason is required to revise existing results for this station.');
+    if (isRevisionMode && !revisionReason.trim()) {
+      setErrorMsg('A mandatory reason is required to revise an existing pink sheet.');
       return;
     }
 
@@ -309,995 +430,1003 @@ export default function PinkSheetsPage() {
     setErrorMsg('');
 
     try {
-      let finalImageUrl = uploadedImageUrl;
-
-      // Deferred Upload: Only upload photo when user submits form
+      let uploadedUrl = '';
       if (selectedFile) {
         setUploadingImage(true);
-        const formData = new FormData();
-        formData.append('file', selectedFile);
-        formData.append('folder', 'pink-sheets');
-        const uploadRes = await fetch('/api/upload', {
-          method: 'POST',
-          body: formData,
-        });
+        const fd = new FormData();
+        fd.append('file', selectedFile);
+        fd.append('folder', 'pink-sheets');
+        const upRes = await fetch('/api/upload', { method: 'POST', body: fd });
+        setUploadingImage(false);
 
-        if (uploadRes.ok) {
-          const uploadJson = await uploadRes.json();
-          finalImageUrl = uploadJson.url;
-        } else {
-          setErrorMsg('Failed to upload pink sheet photo to database');
+        if (!upRes.ok) {
+          const upErr = await upRes.json().catch(() => ({}));
+          setErrorMsg(upErr.error || 'Failed to upload pink sheet photo.');
           setSubmitting(false);
-          setUploadingImage(false);
           return;
         }
-        setUploadingImage(false);
+        const upJson = await upRes.json();
+        uploadedUrl = upJson.url || '';
       }
 
       const res = await fetch('/api/pink-sheets', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          eventId: selectedEvent.id,
-          stationCode: effectiveStationCode,
+          eventId: selectedEvent?.id,
+          stationCode: selectedStation.code,
           submittedById: userProfile?.id,
-          totalVotesCast: calculatedTotalVotesCast,
           rejectedVotes: rejectedVotes || 0,
-          validVotes: calculatedValidVotes,
           votes: candidateVotes,
-          agentPin: isSuperOrAdmin ? (agentPin || 'ADMIN_DIRECT_AUTH') : agentPin,
+          agentPassword: isSupervisor ? undefined : agentPassword,
           revisionReason: isRevisionMode ? revisionReason.trim() : undefined,
-          imageUrls: finalImageUrl ? [finalImageUrl] : [],
-        })
+          imageUrls: uploadedUrl ? [uploadedUrl] : [],
+        }),
       });
 
-      if (res.ok) {
-        await fetchPinkSheets();
-        setShowSubmitModal(false);
-      } else {
-        const err = await res.json();
-        setErrorMsg(err.error || 'Failed to submit statement of poll');
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setErrorMsg(json.error || 'Failed to submit pink sheet.');
+        setSubmitting(false);
+        return;
       }
+
+      await fetchAll(false);
+      window.dispatchEvent(new Event('incident-updated'));
+      setShowSubmitModal(false);
     } catch (err) {
-      console.error(err);
-      setErrorMsg('Internal server error');
+      console.error('Pink sheet submit error:', err);
+      setErrorMsg('Network or server error while submitting pink sheet.');
     } finally {
       setSubmitting(false);
       setUploadingImage(false);
     }
   }
 
+  async function handleSupervisorDecision(sheetId: string, status: 'VERIFIED' | 'REJECTED') {
+    setProcessingDecision(true);
+    try {
+      const res = await fetch('/api/pink-sheets', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          id: sheetId,
+          status,
+          supervisorNotes: supervisorNotes.trim() || undefined,
+        }),
+      });
+
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        alert(json.error || 'Failed to update statement status.');
+        return;
+      }
+
+      await fetchAll(false);
+      setSupervisorNotes('');
+    } catch (err) {
+      console.error(err);
+      alert('Network error while updating statement status.');
+    } finally {
+      setProcessingDecision(false);
+    }
+  }
+
   return (
-    <div className="space-y-5 font-sans">
-      {/* Page Header */}
-      <div className="flex items-center justify-between flex-wrap gap-3">
-        <div>
-          <h1 className="text-base font-extrabold text-slate-800 leading-none flex items-center gap-2">
-            <FileText size={17} className="text-slate-700" />
-            Pink Sheets &amp; Polling Statements
+    <div className="space-y-3 sm:space-y-4 font-sans">
+      {/* Compact Header */}
+      <div className="flex items-center justify-between gap-2 flex-wrap">
+        <div className="min-w-0">
+          <h1 className="text-sm sm:text-base font-extrabold text-slate-900 tracking-tight flex items-center gap-2">
+            <FileText size={15} className="text-emerald-700 shrink-0" />
+            <span className="truncate">Pink Sheets &amp; Centre Returns</span>
           </h1>
-          <p className="text-[11px] text-slate-400 mt-1 font-medium">
-            Live database repository for verified polling center statements, candidate vote shares &amp; supervisor audits
+          <p className="text-[10px] sm:text-[11px] text-slate-400 font-medium mt-0.5 truncate">
+            {selectedEvent?.name || 'Active Election'} · {totalCentres} voting centres · {candidates.length} candidates
           </p>
         </div>
-        <div className="flex items-center gap-2">
+
+        <div className="flex items-center gap-1.5 shrink-0">
           <button
-            onClick={() => fetchPinkSheets(true)}
-            className="flex items-center gap-1.5 px-3 py-1.5 text-[11px] font-bold bg-white border border-slate-200 text-slate-700 rounded-lg hover:bg-slate-50 shadow-2xs transition-colors cursor-pointer"
+            type="button"
+            onClick={() => openSubmitModalForStation()}
+            className="inline-flex items-center gap-1 px-2.5 py-1.5 bg-emerald-800 hover:bg-emerald-900 text-white text-[11px] font-bold rounded-lg shadow-2xs transition-colors border-0 cursor-pointer"
           >
-            <RefreshCw size={11} className={refreshing ? 'animate-spin' : ''} /> {refreshing ? 'Syncing...' : 'Sync'}
+            <Plus size={12} />
+            <span>Submit Sheet</span>
           </button>
           <button
-            onClick={openSubmitModal}
-            className="flex items-center gap-1.5 px-3 py-1.5 text-[11px] font-bold bg-slate-900 text-white rounded-lg hover:bg-slate-800 shadow-2xs transition-colors cursor-pointer border-0"
+            type="button"
+            onClick={() => fetchAll(true)}
+            aria-label="Refresh pink sheets"
+            className="p-1.5 bg-white hover:bg-slate-50 text-slate-500 hover:text-slate-800 border border-slate-200/80 rounded-lg transition-colors cursor-pointer"
           >
-            <Plus size={12} /> Submit Pink Sheet
+            <RefreshCw size={13} className={refreshing ? 'animate-spin' : ''} />
           </button>
         </div>
       </div>
 
-      {/* Top Executive Overview Cards */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-        <button
-          onClick={() => setStatusFilter('All')}
-          className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${
-            statusFilter === 'All' ? 'bg-slate-900 text-white border-slate-800 shadow-sm' : 'bg-white border-slate-100 hover:border-slate-200 text-slate-800'
-          }`}
-        >
-          <div className="flex items-center justify-between">
-            <span className={`text-[10px] font-extrabold uppercase tracking-wider ${statusFilter === 'All' ? 'text-slate-300' : 'text-slate-400'}`}>Total Returns</span>
-            <FileText size={13} className={statusFilter === 'All' ? 'text-emerald-400' : 'text-slate-400'} />
+      {/* Unified Segmented KPI Strip */}
+      <div className="bg-white rounded-xl border border-slate-200/80 shadow-2xs overflow-hidden">
+        <div className="grid grid-cols-2 lg:grid-cols-4 divide-x divide-y lg:divide-y-0 divide-slate-100">
+          <div className="px-3.5 py-2.5">
+            <div className="flex items-center justify-between">
+              <span className="text-[9px] font-bold text-slate-400 uppercase tracking-wider">Centres In</span>
+              <span className="text-[10px] font-bold text-emerald-700 tabular-nums">{coveragePct.toFixed(0)}%</span>
+            </div>
+            <p className="text-sm sm:text-base font-black text-slate-900 mt-0.5 tabular-nums leading-tight">
+              {submittedCount}
+              <span className="text-xs font-semibold text-slate-400"> / {totalCentres}</span>
+            </p>
+            <div className="w-full h-1 bg-slate-100 rounded-full mt-1.5 overflow-hidden">
+              <div className="h-full bg-emerald-500 rounded-full transition-all" style={{ width: `${coveragePct}%` }} />
+            </div>
           </div>
-          <p className="text-xl font-black mt-1">{totalCount}</p>
-          <p className={`text-[9px] mt-0.5 font-medium ${statusFilter === 'All' ? 'text-slate-300' : 'text-slate-400'}`}>Polling station statements</p>
-        </button>
 
-        <button
-          onClick={() => setStatusFilter('VERIFIED')}
-          className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${
-            statusFilter === 'VERIFIED' ? 'bg-emerald-500/10 border-emerald-300 ring-2 ring-emerald-400/20' : 'bg-white border-slate-100 hover:border-slate-200'
-          }`}
-        >
-          <div className="flex items-center justify-between">
-            <span className="text-[10px] font-extrabold text-emerald-700 uppercase tracking-wider">Verified</span>
-            <CheckCircle2 size={13} className="text-emerald-600" />
+          <div className="px-3.5 py-2.5 bg-amber-50/60">
+            <div className="flex items-center justify-between">
+              <span className="text-[9px] font-black text-amber-800 uppercase tracking-wider">
+                Ballot #{FOCUS_CANDIDATE.ballotPosition} Nii Tan
+              </span>
+              <span className="text-[10px] font-bold text-amber-700 tabular-nums">
+                {focusSheetTotals.share}%
+              </span>
+            </div>
+            <p className="text-sm sm:text-base font-black text-slate-900 mt-0.5 tabular-nums leading-tight">
+              {focusSheetTotals.totalFocusVotes.toLocaleString()}{' '}
+              <span className="text-[10px] font-semibold text-slate-500">votes</span>
+            </p>
+            <p className="text-[10px] text-amber-800/80 font-semibold mt-0.5 tabular-nums">
+              Leading in {focusSheetTotals.centresLeading}/{submittedCount || totalCentres} centres
+            </p>
           </div>
-          <p className="text-xl font-black text-emerald-900 mt-1">{verifiedCount}</p>
-          <p className="text-[9px] text-slate-400 mt-0.5 font-medium">Supervisor certified</p>
-        </button>
 
-        <button
-          onClick={() => setStatusFilter('PENDING')}
-          className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${
-            statusFilter === 'PENDING' ? 'bg-amber-500/10 border-amber-300 ring-2 ring-amber-400/20' : 'bg-white border-slate-100 hover:border-slate-200'
-          }`}
-        >
-          <div className="flex items-center justify-between">
-            <span className="text-[10px] font-extrabold text-amber-700 uppercase tracking-wider">Pending Review</span>
-            <Clock size={13} className="text-amber-600" />
+          <div className="px-3.5 py-2.5">
+            <span className="text-[9px] font-bold text-slate-400 uppercase tracking-wider block">Verified</span>
+            <p className="text-sm sm:text-base font-black text-emerald-700 mt-0.5 tabular-nums leading-tight">
+              {verifiedCount}
+            </p>
+            <p className="text-[10px] text-slate-400 font-medium mt-0.5">Confirmed by supervisor</p>
           </div>
-          <p className="text-xl font-black text-amber-900 mt-1">{pendingCount}</p>
-          <p className="text-[9px] text-slate-400 mt-0.5 font-medium">Awaiting decision</p>
-        </button>
 
-        <button
-          onClick={() => setStatusFilter('FLAGGED')}
-          className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${
-            statusFilter === 'FLAGGED' ? 'bg-red-500/10 border-red-300 ring-2 ring-red-400/20' : 'bg-white border-slate-100 hover:border-slate-200'
-          }`}
-        >
-          <div className="flex items-center justify-between">
-            <span className="text-[10px] font-extrabold text-red-700 uppercase tracking-wider">Integrity Flags</span>
-            <AlertTriangle size={13} className="text-red-600" />
+          <div className="px-3.5 py-2.5">
+            <span className="text-[9px] font-bold text-slate-400 uppercase tracking-wider block">Pending / Flagged</span>
+            <p className={`text-sm sm:text-base font-black mt-0.5 tabular-nums leading-tight ${flaggedCount > 0 ? 'text-red-600' : 'text-amber-600'}`}>
+              {pendingCount}
+              {flaggedCount > 0 && <span className="text-xs text-red-600"> · {flaggedCount} flag</span>}
+            </p>
+            <p className="text-[10px] text-slate-400 font-medium mt-0.5">
+              {flaggedCount > 0 ? 'Flagged excluded from totals' : 'Awaiting supervisor check'}
+            </p>
           </div>
-          <p className="text-xl font-black text-red-900 mt-1">{flaggedCount}</p>
-          <p className="text-[9px] text-slate-400 mt-0.5 font-medium">Over-voting / Discrepancy</p>
-        </button>
+        </div>
       </div>
 
-      {/* Filter and View Mode Switcher */}
-      <div className="flex items-center justify-between gap-3 bg-white p-3 border border-slate-100 rounded-xl shadow-2xs flex-wrap">
-        <div className="relative flex-1 min-w-[240px]">
-          <Search size={13} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+      {/* Mode Switcher + Compact Filter Bar */}
+      <div className="bg-white rounded-xl border border-slate-200/80 p-2.5 shadow-2xs flex flex-col sm:flex-row sm:items-center gap-2">
+        <div className="grid grid-cols-2 sm:flex bg-slate-100 p-0.5 rounded-lg shrink-0">
+          <button
+            type="button"
+            onClick={() => setActiveView('centres')}
+            className={`px-2.5 py-1 rounded-md text-[11px] font-bold transition-all border-0 cursor-pointer ${
+              activeView === 'centres' ? 'bg-white text-slate-900 shadow-2xs' : 'bg-transparent text-slate-500 hover:text-slate-700'
+            }`}
+          >
+            Centres ({totalCentres})
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveView('sheets')}
+            className={`px-2.5 py-1 rounded-md text-[11px] font-bold transition-all border-0 cursor-pointer ${
+              activeView === 'sheets' ? 'bg-white text-slate-900 shadow-2xs' : 'bg-transparent text-slate-500 hover:text-slate-700'
+            }`}
+          >
+            Submitted ({submittedCount})
+          </button>
+        </div>
+
+        <div className="relative flex-1 min-w-[160px]">
+          <Search size={11} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
           <input
             value={search}
-            onChange={e => setSearch(e.target.value)}
-            placeholder="Search by station name, station code, constituency, or agent…"
-            className="w-full pl-8 pr-3 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-[11px] text-slate-700 focus:outline-none focus:ring-2 focus:ring-slate-900/10"
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Search centre, PS #, region..."
+            className="w-full h-7 pl-7 pr-3 bg-slate-50 border border-slate-200/80 rounded-lg text-[11px] text-slate-700 placeholder:text-slate-400 focus:outline-none focus:ring-1 focus:ring-emerald-600/30 focus:bg-white"
           />
         </div>
 
-        <div className="flex items-center gap-2">
-          {/* Status Tabs */}
-          <div className="flex items-center gap-1 bg-slate-100 p-1 rounded-lg">
-            {(['All', 'PENDING', 'VERIFIED', 'REJECTED'] as const).map(s => (
-              <button
-                key={s}
-                onClick={() => setStatusFilter(s)}
-                className={`px-2.5 py-1 text-[10px] font-extrabold rounded-md transition-all cursor-pointer border-0 ${
-                  statusFilter === s ? 'bg-white text-slate-800 shadow-2xs' : 'bg-transparent text-slate-500 hover:text-slate-700'
-                }`}
-              >
-                {s === 'All' ? 'All Statements' : s}
-              </button>
+        <div className="grid grid-cols-2 sm:flex items-center gap-1.5 shrink-0">
+          <select
+            value={regionFilter}
+            onChange={(e) => setRegionFilter(e.target.value)}
+            className="h-7 px-2 bg-slate-50 border border-slate-200/80 rounded-lg text-[11px] font-semibold text-slate-600 focus:outline-none cursor-pointer"
+          >
+            {uniqueRegions.map((r) => (
+              <option key={r} value={r}>
+                {r === 'All' ? 'All Regions' : r}
+              </option>
             ))}
-          </div>
+          </select>
 
-          {/* View Toggle */}
-          <div className="flex bg-slate-100 p-1 rounded-lg border border-slate-200">
-            <button
-              onClick={() => setViewMode('grid')}
-              className={`flex items-center gap-1 px-2.5 py-1 text-[11px] font-bold rounded-md transition-all cursor-pointer ${viewMode === 'grid' ? 'bg-white text-slate-800 shadow-2xs' : 'text-slate-500 hover:text-slate-700'}`}
-              title="Card Grid View"
-            >
-              <LayoutGrid size={12} /> Cards
-            </button>
-            <button
-              onClick={() => setViewMode('table')}
-              className={`flex items-center gap-1 px-2.5 py-1 text-[11px] font-bold rounded-md transition-all cursor-pointer ${viewMode === 'table' ? 'bg-white text-slate-800 shadow-2xs' : 'text-slate-500 hover:text-slate-700'}`}
-              title="Compact Table Ledger View"
-            >
-              <Table size={12} /> Table
-            </button>
-          </div>
+          <select
+            value={statusFilter}
+            onChange={(e) => setStatusFilter(e.target.value)}
+            className="h-7 px-2 bg-slate-50 border border-slate-200/80 rounded-lg text-[11px] font-semibold text-slate-600 focus:outline-none cursor-pointer"
+          >
+            <option value="All">All Status</option>
+            {activeView === 'centres' && <option value="AWAITING">Awaiting</option>}
+            <option value="PENDING">Pending</option>
+            <option value="VERIFIED">Verified</option>
+            <option value="FLAGGED">Flagged / Rejected</option>
+          </select>
         </div>
       </div>
 
-      {/* DETAILED STATEMENT DOSSIER MODAL */}
-      {selectedSheet && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm animate-in fade-in">
-          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-2xl border border-slate-100 overflow-hidden flex flex-col max-h-[90vh]">
-            <div className="p-4 border-b border-slate-100 flex items-center justify-between bg-slate-900 text-white">
-              <div className="flex items-center gap-2.5">
-                <div className="p-2 rounded-xl bg-slate-800 text-emerald-400">
-                  <FileText size={16} />
-                </div>
-                <div>
-                  <div className="flex items-center gap-2">
-                    <p className="text-sm font-black text-white">{selectedSheet.stationName}</p>
-                    <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-slate-800 text-slate-300 border border-slate-700">
-                      {selectedSheet.stationCode}
-                    </span>
-                  </div>
-                  <p className="text-[10px] text-slate-400 mt-0.5">
-                    {selectedSheet.constituency} Constituency · {selectedSheet.region} Region
-                  </p>
-                </div>
-              </div>
-              <button
-                onClick={() => setSelectedSheet(null)}
-                className="text-slate-400 hover:text-white bg-transparent border-0 cursor-pointer p-1"
-              >
-                <X size={18} />
-              </button>
-            </div>
-
-            <div className="p-5 overflow-y-auto space-y-4 text-[11px]">
-              {/* Status and Provenance Strip */}
-              <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl flex items-center justify-between flex-wrap gap-2">
-                <div className="flex items-center gap-2">
-                  <div className="w-8 h-8 rounded-full bg-slate-800 text-white flex items-center justify-center font-bold text-xs">
-                    {selectedSheet.submittedBy.slice(0, 2).toUpperCase()}
-                  </div>
-                  <div>
-                    <p className="font-extrabold text-slate-800">{selectedSheet.submittedBy}</p>
-                    <p className="text-[9px] text-slate-400">Submitted at {new Date(selectedSheet.submittedAt).toLocaleString()}</p>
-                  </div>
-                </div>
-
-                <div className="flex items-center gap-2">
-                  <span className={`text-[10px] font-extrabold px-2.5 py-1 rounded-full border ${
-                    selectedSheet.status === 'VERIFIED' ? 'bg-emerald-50 text-emerald-700 border-emerald-200' :
-                    selectedSheet.status === 'REJECTED' ? 'bg-red-50 text-red-700 border-red-200' : 'bg-amber-50 text-amber-700 border-amber-200'
-                  }`}>
-                    {selectedSheet.status}
-                  </span>
-                  {selectedSheet.isRevised && (
-                    <span className="text-[9px] font-extrabold bg-amber-100 text-amber-900 border border-amber-300 px-2 py-1 rounded-md">
-                      REVISED STATEMENT
-                    </span>
-                  )}
-                </div>
-              </div>
-
-              {/* Overvoting Anomaly Warning */}
-              {selectedSheet.overVoting && (
-                <div className="p-3 bg-red-50 border border-red-200 text-red-900 rounded-xl flex items-start gap-2 text-[11px]">
-                  <AlertTriangle size={15} className="text-red-600 shrink-0 mt-0.5" />
-                  <div>
-                    <p className="font-extrabold text-red-950">Over-voting Flag Detected</p>
-                    <p className="text-[10px] text-red-800 mt-0.5">
-                      Total votes cast (<strong>{selectedSheet.totalCast.toLocaleString()}</strong>) exceeds registered voter parameters. This station requires supervisory verification.
-                    </p>
-                  </div>
-                </div>
-              )}
-
-              {/* Candidate Votes Breakdown Matrix */}
-              <div>
-                <p className="text-[10px] font-extrabold text-slate-400 uppercase tracking-widest mb-2 flex items-center gap-1">
-                  <Calculator size={11} /> Official Candidate Vote Shares
-                </p>
-                <div className="border border-slate-200 rounded-xl overflow-hidden shadow-2xs">
-                  <table className="w-full text-left text-[11px]">
-                    <thead className="bg-slate-50 border-b border-slate-100 text-[9px] font-extrabold text-slate-400 uppercase tracking-wider">
-                      <tr>
-                        <th className="px-3 py-2">Candidate</th>
-                        <th className="px-3 py-2 text-right">Votes Counted</th>
-                        <th className="px-3 py-2 text-right">Share (%)</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100">
-                      {candidates.map(c => {
-                        const count = selectedSheet.votes?.[c.code] || 0;
-                        const pct = selectedSheet.valid > 0 ? ((count / selectedSheet.valid) * 100).toFixed(1) : '0.0';
-                        return (
-                          <tr key={c.id} className="hover:bg-slate-50/60">
-                            <td className="px-3 py-2 font-bold text-slate-700 flex items-center gap-2">
-                              <CandidateAvatar candidate={c} size="xs" />
-                              <span>{c.name} ({c.code})</span>
-                            </td>
-                            <td className="px-3 py-2 text-right font-extrabold text-slate-800">{count.toLocaleString()}</td>
-                            <td className="px-3 py-2 text-right font-black" style={{ color: c.colorHex }}>{pct}%</td>
-                          </tr>
-                        );
-                      })}
-                      <tr className="bg-slate-50/90 font-extrabold border-t border-slate-200">
-                        <td className="px-3 py-2 text-slate-800">Total Valid Votes</td>
-                        <td className="px-3 py-2 text-right text-emerald-800">{selectedSheet.valid.toLocaleString()}</td>
-                        <td className="px-3 py-2 text-right text-emerald-800">100.0%</td>
-                      </tr>
-                      <tr className="bg-slate-50/40 text-slate-500">
-                        <td className="px-3 py-1.5">Rejected Ballots</td>
-                        <td className="px-3 py-1.5 text-right font-bold text-red-600">{selectedSheet.rejected.toLocaleString()}</td>
-                        <td className="px-3 py-1.5 text-right font-mono">—</td>
-                      </tr>
-                      <tr className="bg-slate-100 font-black text-slate-900 border-t border-slate-200">
-                        <td className="px-3 py-2">Total Votes Cast</td>
-                        <td className="px-3 py-2 text-right">{selectedSheet.totalCast.toLocaleString()}</td>
-                        <td className="px-3 py-2 text-right font-mono">—</td>
-                      </tr>
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-
-              {/* Photo Evidence Section */}
-              {selectedSheet.images && selectedSheet.images.length > 0 && (
-                <div>
-                  <p className="text-[10px] font-extrabold text-slate-400 uppercase tracking-widest mb-1.5 flex items-center gap-1">
-                    <ImageIcon size={11} /> Attached Physical Pink Sheet Photo ({selectedSheet.images.length})
-                  </p>
-                  <div className="flex items-center gap-2 overflow-x-auto py-1">
-                    {selectedSheet.images.map((img, idx) => (
-                      <a key={idx} href={img} target="_blank" rel="noreferrer" className="relative group shrink-0 border border-slate-200 rounded-xl overflow-hidden shadow-2xs">
-                        <img src={img} alt={`Statement Evidence ${idx + 1}`} className="w-36 h-24 object-cover" />
-                        <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center text-white text-[10px] font-bold">
-                          View Full Image <ExternalLink size={10} className="ml-1" />
-                        </div>
-                      </a>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              {/* Supervisor Governance Action Card in Dossier */}
-              {isSupervisor && (
-                <div className="p-3.5 bg-slate-900 rounded-xl text-white space-y-3">
-                  <div className="flex items-center justify-between">
-                    <p className="text-xs font-black uppercase tracking-wider flex items-center gap-1.5 text-slate-200">
-                      <ShieldCheck size={14} className="text-emerald-400" />
-                      Supervisor Statement Governance Decision
-                    </p>
-                    <span className="text-[9px] text-emerald-400 font-bold bg-emerald-950 px-2 py-0.5 rounded-full border border-emerald-800">
-                      Authorized: {userProfile?.name}
-                    </span>
-                  </div>
-
-                  {(() => {
-                    const approvalCheck = canApproveSubmission(userProfile, selectedSheet);
-                    if (!approvalCheck.allowed) {
-                      return (
-                        <div className="p-2.5 bg-amber-500/10 border border-amber-500/30 rounded-lg text-amber-300 text-[10px] flex items-center gap-2">
-                          <AlertTriangle size={13} className="shrink-0 text-amber-400" />
-                          <span>{approvalCheck.reason}</span>
-                        </div>
-                      );
-                    }
-
-                    if (selectedSheet.status === 'VERIFIED') {
-                      return (
-                        <div className="flex items-center justify-between bg-slate-800/80 p-2.5 rounded-xl border border-emerald-500/30">
-                          <div className="flex items-center gap-2">
-                            <CheckCircle2 size={16} className="text-emerald-400 shrink-0" />
-                            <div>
-                              <p className="font-extrabold text-emerald-300 text-xs">Statement is Formally Verified &amp; Certified</p>
-                              <p className="text-[9px] text-slate-400">All candidate vote counts are confirmed and locked into collation.</p>
-                            </div>
-                          </div>
-                          <button
-                            onClick={() => updateStatus(selectedSheet.id, 'REJECTED')}
-                            disabled={processingDecision}
-                            className="px-3 py-1.5 bg-red-600/20 hover:bg-red-600/30 text-red-300 border border-red-500/40 text-[10px] font-extrabold rounded-lg transition-colors cursor-pointer flex items-center gap-1"
-                          >
-                            <XCircle size={11} /> Revoke &amp; Reject
-                          </button>
-                        </div>
-                      );
-                    }
-
-                    if (selectedSheet.status === 'REJECTED') {
-                      return (
-                        <div className="flex items-center justify-between bg-slate-800/80 p-2.5 rounded-xl border border-red-500/30">
-                          <div className="flex items-center gap-2">
-                            <XCircle size={16} className="text-red-400 shrink-0" />
-                            <div>
-                              <p className="font-extrabold text-red-300 text-xs">Statement is Rejected &amp; Excluded</p>
-                              <p className="text-[9px] text-slate-400">This return is excluded from regional totals.</p>
-                            </div>
-                          </div>
-                          <button
-                            onClick={() => updateStatus(selectedSheet.id, 'VERIFIED')}
-                            disabled={processingDecision}
-                            className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white text-[10px] font-extrabold rounded-lg transition-colors cursor-pointer flex items-center gap-1 border-0"
-                          >
-                            <CheckCircle2 size={11} /> Overturn &amp; Verify
-                          </button>
-                        </div>
-                      );
-                    }
-
-                    // PENDING state
-                    return (
-                      <div className="flex gap-2">
-                        <button
-                          onClick={() => updateStatus(selectedSheet.id, 'REJECTED')}
-                          disabled={processingDecision}
-                          className="flex-1 py-2 bg-red-600 hover:bg-red-700 text-white font-extrabold text-xs rounded-lg transition-colors border-0 cursor-pointer flex items-center justify-center gap-1 disabled:opacity-40"
-                        >
-                          <XCircle size={13} /> Reject Statement
-                        </button>
-                        <button
-                          onClick={() => updateStatus(selectedSheet.id, 'VERIFIED')}
-                          disabled={processingDecision}
-                          className="flex-[1.5] py-2 bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-xs rounded-lg transition-colors border-0 cursor-pointer flex items-center justify-center gap-1 disabled:opacity-40"
-                        >
-                          <CheckCircle2 size={13} /> Verify &amp; Certify Statement
-                        </button>
-                      </div>
-                    );
-                  })()}
-                </div>
-              )}
-            </div>
-
-            <div className="p-3 bg-slate-50 border-t border-slate-100 flex justify-between items-center">
-              {selectedSheet.isRevised && (
-                <button
-                  onClick={() => {
-                    const s = selectedSheet;
-                    setSelectedSheet(null);
-                    setAuditSheet(s);
-                  }}
-                  className="px-3 py-1.5 bg-amber-100 hover:bg-amber-200 text-amber-900 border border-amber-300 font-extrabold text-xs rounded-lg transition-colors cursor-pointer flex items-center gap-1"
-                >
-                  <History size={12} /> View Revision Diff &amp; Audit Trail
-                </button>
-              )}
-              <div className="ml-auto">
-                <button
-                  onClick={() => setSelectedSheet(null)}
-                  className="px-4 py-1.5 bg-slate-200 hover:bg-slate-300 text-slate-700 font-bold text-xs rounded-lg transition-colors border-0 cursor-pointer"
-                >
-                  Close Dossier
-                </button>
-              </div>
-            </div>
-          </div>
+      {/* Main Content */}
+      {loading ? (
+        <div className="bg-white border border-slate-200/80 rounded-xl py-12 flex items-center justify-center gap-2 text-slate-400 text-xs">
+          <Loader2 size={16} className="animate-spin text-emerald-700" />
+          <span className="font-semibold">Loading voting centres &amp; pink sheets...</span>
         </div>
-      )}
+      ) : activeView === 'centres' ? (
+        /* 31 Regional Voting Centres Coverage Grid */
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+          {filteredCentres.length > 0 ? (
+            filteredCentres.map((st) => {
+              const sheet = sheetByStationCode.get(st.code);
+              const castPct =
+                sheet && st.registeredVoters > 0
+                  ? Math.min(100, Math.round((sheet.totalCast / st.registeredVoters) * 100))
+                  : 0;
+              const isLockedForUser = sheet?.status === 'VERIFIED' && !isSupervisor;
 
-      {/* SUPERVISOR AUDIT TRAIL COMPARISON MODAL */}
-      {auditSheet && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm">
-          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-2xl overflow-hidden border border-slate-100 animate-in fade-in zoom-in-95 duration-150">
-            <div className="flex items-center justify-between px-5 py-4 border-b border-slate-100 bg-slate-50/80">
-              <div>
-                <p className="text-sm font-extrabold text-slate-800 flex items-center gap-2">
-                  <ShieldCheck size={16} className="text-emerald-600" />
-                  Supervisor Result Revision Audit Comparison
-                </p>
-                <p className="text-[10px] text-slate-500 mt-0.5">
-                  Station: <strong>{auditSheet.stationName}</strong> ({auditSheet.stationCode}) · {auditSheet.constituency}
-                </p>
-              </div>
-              <button onClick={() => setAuditSheet(null)} className="p-1 rounded-lg text-slate-400 hover:text-slate-600 border-0 bg-transparent cursor-pointer">
-                <X size={16} />
-              </button>
-            </div>
+              return (
+                <div
+                  key={st.id}
+                  className={`bg-white rounded-xl border p-3 shadow-2xs transition-colors flex flex-col justify-between gap-2.5 ${
+                    sheet?.overVoting
+                      ? 'border-red-200 bg-red-50/20'
+                      : sheet?.status === 'VERIFIED'
+                      ? 'border-emerald-200/80'
+                      : 'border-slate-200/80 hover:border-slate-300'
+                  }`}
+                >
+                  <div>
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1.5">
+                          {st.stationNo != null && (
+                            <span className="font-mono text-[9px] font-black px-1.5 py-0.5 rounded bg-slate-900 text-white shrink-0">
+                              PS #{String(st.stationNo).padStart(2, '0')}
+                            </span>
+                          )}
+                          <p className="text-xs font-extrabold text-slate-900 truncate">{st.name}</p>
+                        </div>
+                        <p className="text-[10px] text-slate-400 mt-0.5 truncate">
+                          {st.regionName}
+                          {st.centreNo != null ? ` · Centre ${st.centreNo}` : ''} · {st.code}
+                        </p>
+                      </div>
+                      <StatusBadge status={sheet ? sheet.status : 'AWAITING'} overVoting={sheet?.overVoting} />
+                    </div>
 
-            <div className="p-5 space-y-4 max-h-[75vh] overflow-y-auto pr-1">
-              {/* Revision Header Banner */}
-              <div className="bg-amber-50 border border-amber-200 p-3.5 rounded-xl space-y-1.5">
-                <div className="flex items-center justify-between">
-                  <span className="text-[10px] font-black uppercase tracking-wider text-amber-900 flex items-center gap-1">
-                    <History size={12} className="text-amber-600" /> Correction Audit Trail
-                  </span>
-                  <span className="text-[10px] text-slate-500 font-mono">{auditSheet.revisionDate || auditSheet.updatedAt}</span>
-                </div>
-                <p className="text-xs font-bold text-slate-800">
-                  Mandatory Agent Revision Reason:
-                </p>
-                <p className="text-[11px] text-slate-700 bg-white p-2 rounded-lg border border-amber-200/60 font-medium">
-                  "{auditSheet.revisionReason || 'Result counts updated following official recount at polling station.'}"
-                </p>
-                <p className="text-[10px] text-slate-500">
-                  Submitted by Agent: <strong>{auditSheet.submittedBy}</strong>
-                </p>
-              </div>
+                    {/* Album Max vs Cast Meter */}
+                    <div className="mt-2.5 pt-2 border-t border-slate-100 space-y-1">
+                      <div className="flex items-center justify-between text-[10px] tabular-nums">
+                        <span className="text-slate-500 font-semibold">
+                          {sheet ? (
+                            <>
+                              Cast: <strong className={sheet.overVoting ? 'text-red-600' : 'text-slate-800'}>{sheet.totalCast.toLocaleString()}</strong>
+                              <span className="text-slate-400"> / {st.registeredVoters.toLocaleString()}</span>
+                            </>
+                          ) : (
+                            <>
+                              Max Voters (Album): <strong className="text-slate-800">{st.registeredVoters.toLocaleString()}</strong>
+                            </>
+                          )}
+                        </span>
+                        {sheet ? (
+                          <span className={`font-bold ${sheet.overVoting ? 'text-red-600' : 'text-emerald-700'}`}>
+                            {castPct}%
+                          </span>
+                        ) : (
+                          <span className="text-[9px] text-slate-400 font-medium">No return yet</span>
+                        )}
+                      </div>
+                      <div className="w-full h-1 bg-slate-100 rounded-full overflow-hidden">
+                        <div
+                          className={`h-full rounded-full transition-all ${
+                            sheet?.overVoting ? 'bg-red-500' : sheet ? 'bg-emerald-500' : 'bg-slate-200'
+                          }`}
+                          style={{ width: `${sheet ? castPct : 0}%` }}
+                        />
+                      </div>
 
-              {/* Side-by-Side Results Comparison Table */}
-              <div>
-                <p className="text-[10px] font-extrabold text-slate-400 uppercase tracking-widest mb-2 flex items-center gap-1">
-                  <Layers size={12} /> Vote Tally Comparison (Before vs After)
-                </p>
-
-                <div className="border border-slate-200 rounded-xl overflow-hidden shadow-2xs">
-                  <table className="w-full text-left text-[11px]">
-                    <thead>
-                      <tr className="bg-slate-100/80 border-b border-slate-200 text-[9px] font-extrabold text-slate-500 uppercase tracking-wider">
-                        <th className="px-3 py-2">Candidate</th>
-                        <th className="px-3 py-2 text-center bg-slate-200/50">Previous Votes (Before)</th>
-                        <th className="px-3 py-2 text-center bg-emerald-50/60">Updated Votes (After)</th>
-                        <th className="px-3 py-2 text-center">Vote Difference</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100">
-                      {candidates.map(c => {
-                        const prev = auditSheet.beforeVotes?.[c.code] ?? 0;
-                        const curr = auditSheet.votes?.[c.code] ?? auditSheet.afterVotes?.[c.code] ?? 0;
-                        const diff = curr - prev;
-
+                      {/* Ballot #8 Nii Tan Centre Score Strip */}
+                      {sheet && (() => {
+                        const fp = computeFocusPerformance(candidates as any[], sheet.votes, sheet.valid);
                         return (
-                          <tr key={c.id} className="hover:bg-slate-50/60 transition-colors">
-                            <td className="px-3 py-2 font-bold text-slate-700 flex items-center gap-2">
-                              <CandidateAvatar candidate={c} size="xs" />
-                              <div>
-                                <span>{c.name}</span>
-                                <span className="block text-[9px] font-mono text-slate-400">({c.code})</span>
-                              </div>
-                            </td>
-                            <td className="px-3 py-2 text-center font-extrabold text-slate-600 bg-slate-50/50">
-                              {prev.toLocaleString()}
-                            </td>
-                            <td className="px-3 py-2 text-center font-extrabold text-emerald-700 bg-emerald-50/30">
-                              {curr.toLocaleString()}
-                            </td>
-                            <td className="px-3 py-2 text-center font-black">
-                              {diff > 0 ? (
-                                <span className="text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded-md border border-emerald-200">+{diff}</span>
-                              ) : diff < 0 ? (
-                                <span className="text-red-600 bg-red-50 px-2 py-0.5 rounded-md border border-red-200">{diff}</span>
-                              ) : (
-                                <span className="text-slate-400 font-normal">0 (No change)</span>
+                          <div
+                            className={`mt-2 px-2 py-1 rounded-lg border flex items-center justify-between gap-2 text-[10px] tabular-nums ${
+                              fp.isFocusLeading
+                                ? 'bg-amber-50/90 border-amber-300 text-slate-900'
+                                : 'bg-slate-50 border-slate-200/80 text-slate-700'
+                            }`}
+                          >
+                            <span className="inline-flex items-center gap-1 font-extrabold">
+                              <span className="px-1 py-0.2 rounded bg-amber-400 text-slate-950 text-[8px] font-black">
+                                #8
+                              </span>
+                              <span>Nii Tan</span>
+                            </span>
+                            <span className="font-black text-slate-900">
+                              {fp.focusVotes.toLocaleString()}{' '}
+                              <span className="font-semibold text-slate-500">({fp.focusShare}%)</span>
+                              {fp.focusRank && (
+                                <span
+                                  className={`ml-1 px-1 py-0.2 rounded text-[8px] font-extrabold ${
+                                    fp.isFocusLeading
+                                      ? 'bg-emerald-600 text-white'
+                                      : 'bg-slate-200 text-slate-700'
+                                  }`}
+                                >
+                                  #{fp.focusRank}
+                                </span>
                               )}
-                            </td>
-                          </tr>
+                            </span>
+                          </div>
                         );
-                      })}
-                      {/* Summary Totals Row */}
-                      <tr className="bg-slate-100/90 font-extrabold border-t-2 border-slate-200 text-xs">
-                        <td className="px-3 py-2.5 text-slate-800">Total Valid Votes</td>
-                        <td className="px-3 py-2.5 text-center text-slate-700">
-                          {Object.values(auditSheet.beforeVotes || {}).reduce((a, b) => a + b, 0).toLocaleString()}
-                        </td>
-                        <td className="px-3 py-2.5 text-center text-emerald-800">
-                          {auditSheet.valid.toLocaleString()}
-                        </td>
-                        <td className="px-3 py-2.5 text-center text-slate-700">
-                          {(auditSheet.valid - Object.values(auditSheet.beforeVotes || {}).reduce((a, b) => a + b, 0)).toLocaleString()}
-                        </td>
-                      </tr>
-                    </tbody>
-                  </table>
-                </div>
-              </div>
+                      })()}
+                    </div>
+                  </div>
 
-              {/* Photo Evidence Section */}
-              {auditSheet.images && auditSheet.images.length > 0 && (
-                <div>
-                  <p className="text-[10px] font-extrabold text-slate-400 uppercase tracking-widest mb-1.5 flex items-center gap-1">
-                    <ImageIcon size={11} /> Attached Statement Document Photos ({auditSheet.images.length})
-                  </p>
-                  <div className="flex items-center gap-2 overflow-x-auto py-1">
-                    {auditSheet.images.map((img, idx) => (
-                      <a key={idx} href={img} target="_blank" rel="noreferrer" className="relative group shrink-0 border border-slate-200 rounded-xl overflow-hidden shadow-2xs">
-                        <img src={img} alt={`Evidence ${idx + 1}`} className="w-24 h-16 object-cover" />
-                        <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center text-white text-[9px] font-bold">
-                          View Full
+                  {/* Card Footer Actions */}
+                  <div className="flex items-center justify-between gap-1.5 pt-1">
+                    {sheet ? (
+                      <>
+                        <div className="flex items-center gap-1.5 text-[10px] text-slate-400 min-w-0">
+                          {sheet.images.length > 0 && (
+                            <span className="inline-flex items-center gap-0.5 text-emerald-700 font-bold bg-emerald-50 px-1.5 py-0.5 rounded">
+                              <ImageIcon size={9} /> Photo
+                            </span>
+                          )}
+                          {sheet.isRevised && (
+                            <span className="inline-flex items-center gap-0.5 text-amber-700 font-bold bg-amber-50 px-1.5 py-0.5 rounded">
+                              <History size={9} /> Revised
+                            </span>
+                          )}
                         </div>
-                      </a>
-                    ))}
+                        <div className="flex items-center gap-1 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => openDossier(sheet, 'tally')}
+                            className="px-2 py-1 text-[10px] font-bold bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg border-0 cursor-pointer inline-flex items-center gap-1"
+                          >
+                            <Eye size={10} /> Inspect
+                          </button>
+                          {!isLockedForUser && (
+                            <button
+                              type="button"
+                              onClick={() => openSubmitModalForStation(st)}
+                              className="px-2 py-1 text-[10px] font-bold bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 rounded-lg cursor-pointer inline-flex items-center gap-1"
+                            >
+                              <Edit3 size={10} /> Revise
+                            </button>
+                          )}
+                        </div>
+                      </>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => openSubmitModalForStation(st)}
+                        className="w-full py-1.5 bg-slate-900 hover:bg-emerald-800 text-white text-[10px] font-bold rounded-lg transition-colors border-0 cursor-pointer flex items-center justify-center gap-1"
+                      >
+                        <Plus size={11} /> Submit Pink Sheet
+                      </button>
+                    )}
                   </div>
                 </div>
-              )}
-
-              {/* Supervisor Notes & Decision Input */}
-              {(() => {
-                const approvalCheck = canApproveSubmission(userProfile, auditSheet);
-                if (!approvalCheck.allowed) {
-                  return (
-                    <div className="p-3.5 bg-amber-50 border border-amber-300 rounded-xl text-amber-950 text-xs space-y-1">
-                      <div className="flex items-center gap-1.5 font-extrabold text-amber-900">
-                        <AlertTriangle size={14} className="text-amber-600 shrink-0" />
-                        <span>Approval Authority Notice</span>
-                      </div>
-                      <p className="text-[11px] text-amber-800 leading-snug">
-                        {approvalCheck.reason}
-                      </p>
-                    </div>
-                  );
-                }
-
-                if (auditSheet.status === 'VERIFIED') {
-                  return (
-                    <div className="p-3 bg-emerald-50 border border-emerald-200 rounded-xl text-emerald-950 text-xs flex items-center gap-2">
-                      <CheckCircle2 size={16} className="text-emerald-600 shrink-0" />
-                      <div>
-                        <p className="font-extrabold">Revision Already Verified &amp; Approved</p>
-                        <p className="text-[10px] text-emerald-700">This statement is certified in regional totals.</p>
-                      </div>
-                    </div>
-                  );
-                }
+              );
+            })
+          ) : (
+            <div className="col-span-full bg-white rounded-xl border border-slate-200/80 py-10 text-center text-xs text-slate-400">
+              No voting centres match your filters.
+            </div>
+          )}
+        </div>
+      ) : (
+        /* Submitted Pink Sheets List */
+        <div className="bg-white rounded-xl border border-slate-200/80 shadow-2xs overflow-hidden">
+          {filteredSheets.length > 0 ? (
+            <div className="divide-y divide-slate-100">
+              {filteredSheets.map((ps) => {
+                const maxV = ps.registeredVoters || 0;
+                const matchedStation = allStations.find((s) => s.code === ps.stationCode);
+                const topScored = candidates
+                  .map((c: any) => ({ ...c, v: ps.votes?.[c.code] || 0 }))
+                  .filter((c) => c.v > 0)
+                  .sort((a, b) => b.v - a.v)
+                  .slice(0, 3);
+                const isLockedForUser = ps.status === 'VERIFIED' && !isSupervisor;
 
                 return (
-                  <div className="bg-slate-50 p-3 rounded-xl border border-slate-200 space-y-2">
-                    <label className="block text-[10px] font-extrabold text-slate-700 uppercase tracking-wider">
-                      Supervisor Decision Notes / Directives
-                    </label>
-                    <textarea
-                      rows={2}
-                      value={supervisorNotes}
-                      onChange={e => setSupervisorNotes(e.target.value)}
-                      placeholder="Enter supervisory notes for certifying or rejecting this result revision..."
-                      className="w-full p-2 bg-white border border-slate-200 rounded-lg text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-slate-900/20 font-medium"
-                    />
+                  <div
+                    key={ps.id}
+                    className="p-3 sm:px-4 hover:bg-slate-50/70 transition-colors flex flex-col sm:flex-row sm:items-center justify-between gap-2.5"
+                  >
+                    <div className="min-w-0 flex-1 space-y-1">
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        {ps.stationNo != null && (
+                          <span className="font-mono text-[9px] font-black px-1.5 py-0.5 rounded bg-slate-900 text-white">
+                            PS #{String(ps.stationNo).padStart(2, '0')}
+                          </span>
+                        )}
+                        <p className="text-xs font-extrabold text-slate-900 truncate">{ps.stationName}</p>
+                        <StatusBadge status={ps.status} overVoting={ps.overVoting} />
+                        {ps.isRevised && (
+                          <span className="px-1.5 py-0.5 text-[9px] font-bold rounded bg-amber-50 text-amber-700 border border-amber-200">
+                            Revised
+                          </span>
+                        )}
+                        {ps.images.length > 0 && (
+                          <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 text-[9px] font-bold rounded bg-emerald-50 text-emerald-700">
+                            <ImageIcon size={9} /> Photo
+                          </span>
+                        )}
+                      </div>
+
+                      <p className="text-[10px] text-slate-400">
+                        {ps.region} · By <strong className="text-slate-600">{ps.submittedBy}</strong> · {ps.updatedAt || ps.submittedAt}
+                      </p>
+
+                      {(() => {
+                        const fp = computeFocusPerformance(candidates as any[], ps.votes, ps.valid);
+                        const otherTop = topScored.filter((c) => !isFocusCandidate(c)).slice(0, 2);
+                        return (
+                          <div className="flex items-center gap-1.5 flex-wrap pt-0.5">
+                            <span
+                              className={`inline-flex items-center gap-1 text-[10px] px-2 py-0.5 rounded font-extrabold border tabular-nums ${
+                                fp.isFocusLeading
+                                  ? 'bg-amber-50 text-slate-950 border-amber-300'
+                                  : 'bg-amber-50/50 text-slate-800 border-amber-200/80'
+                              }`}
+                            >
+                              <span className="text-amber-700 font-black">#8 Nii Tan</span>
+                              <span>{fp.focusVotes}</span>
+                              {fp.focusRank && (
+                                <span className="text-[9px] text-emerald-700 font-bold">· Rank #{fp.focusRank}</span>
+                              )}
+                            </span>
+                            {otherTop.map((c) => (
+                              <span
+                                key={c.code}
+                                className="inline-flex items-center gap-1 text-[10px] bg-slate-100 text-slate-700 px-1.5 py-0.5 rounded font-semibold"
+                              >
+                                <span className="truncate max-w-[90px]">{c.shortName}</span>
+                                <strong className="text-slate-900 tabular-nums">{c.v}</strong>
+                              </span>
+                            ))}
+                          </div>
+                        );
+                      })()}
+                    </div>
+
+                    <div className="flex items-center justify-between sm:justify-end gap-3 shrink-0 pt-1 sm:pt-0 border-t sm:border-t-0 border-slate-100">
+                      <div className="text-left sm:text-right tabular-nums">
+                        <p className={`text-xs font-black ${ps.overVoting ? 'text-red-600' : 'text-slate-900'}`}>
+                          {ps.totalCast.toLocaleString()}
+                          {maxV > 0 && <span className="text-[10px] font-semibold text-slate-400"> / {maxV.toLocaleString()}</span>}
+                        </p>
+                        <p className="text-[9px] text-slate-400">
+                          {ps.valid.toLocaleString()} valid · {ps.rejected.toLocaleString()} rej
+                        </p>
+                      </div>
+
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => openDossier(ps, 'tally')}
+                          className="px-2.5 py-1.5 text-[10px] font-bold bg-slate-900 hover:bg-emerald-800 text-white rounded-lg border-0 cursor-pointer inline-flex items-center gap-1"
+                        >
+                          <Eye size={11} />
+                          <span>{isSupervisor && ps.status === 'PENDING' ? 'Verify' : 'Inspect'}</span>
+                        </button>
+                        {!isLockedForUser && matchedStation && (
+                          <button
+                            type="button"
+                            onClick={() => openSubmitModalForStation(matchedStation)}
+                            className="p-1.5 bg-white hover:bg-slate-100 text-slate-600 border border-slate-200 rounded-lg cursor-pointer"
+                            title="Revise Pink Sheet"
+                          >
+                            <Edit3 size={11} />
+                          </button>
+                        )}
+                      </div>
+                    </div>
                   </div>
                 );
-              })()}
+              })}
             </div>
-
-            {/* Supervisor Action Decision Buttons */}
-            <div className="flex items-center gap-2 p-4 border-t border-slate-100 bg-slate-50/70">
-              {(() => {
-                const approvalCheck = canApproveSubmission(userProfile, auditSheet);
-                if (!approvalCheck.allowed || auditSheet.status === 'VERIFIED') {
-                  return (
-                    <div className="w-full flex justify-end">
-                      <button
-                        onClick={() => setAuditSheet(null)}
-                        className="px-4 py-2 bg-slate-900 text-white font-bold text-xs rounded-xl hover:bg-slate-800 transition-colors border-0 cursor-pointer"
-                      >
-                        Close View
-                      </button>
-                    </div>
-                  );
-                }
-                return (
-                  <>
-                    <button
-                      onClick={() => updateStatus(auditSheet.id, 'REJECTED')}
-                      disabled={processingDecision}
-                      className="flex-1 py-2 bg-red-600 hover:bg-red-700 text-white font-extrabold text-xs rounded-xl shadow-2xs transition-colors border-0 cursor-pointer flex items-center justify-center gap-1 disabled:opacity-40"
-                    >
-                      <XCircle size={13} /> Deny &amp; Reject Revision
-                    </button>
-                    <button
-                      onClick={() => updateStatus(auditSheet.id, 'VERIFIED')}
-                      disabled={processingDecision}
-                      className="flex-[1.5] py-2 bg-emerald-700 hover:bg-emerald-800 text-white font-extrabold text-xs rounded-xl shadow-2xs transition-colors border-0 cursor-pointer flex items-center justify-center gap-1 disabled:opacity-40"
-                    >
-                      <CheckCircle2 size={13} /> Approve &amp; Certify Revision
-                    </button>
-                  </>
-                );
-              })()}
+          ) : (
+            <div className="py-12 text-center space-y-2">
+              <p className="text-xs font-bold text-slate-500">No pink sheets submitted yet</p>
+              <p className="text-[11px] text-slate-400">
+                Switch to Centres view or click &quot;Submit Sheet&quot; to record the first voting centre return.
+              </p>
             </div>
-          </div>
+          )}
         </div>
       )}
 
-      {/* SUBMIT / REVISE STATEMENT MODAL */}
+      {/* ===================================================================== */}
+      {/* SUBMIT / REVISE PINK SHEET MODAL (Mobile-First, 32-Candidate Ready)   */}
+      {/* ===================================================================== */}
       {showSubmitModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-sm">
-          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-lg overflow-hidden border border-slate-100 animate-in fade-in zoom-in-95 duration-150">
-            <div className="flex items-center justify-between px-5 py-4 border-b border-slate-100">
-              <div>
-                <p className="text-sm font-extrabold text-slate-800 flex items-center gap-2">
+        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center sm:p-4 bg-black/50 backdrop-blur-xs">
+          <div className="bg-white w-full sm:max-w-2xl rounded-t-2xl sm:rounded-2xl shadow-2xl border border-slate-200 overflow-hidden flex flex-col max-h-[92dvh]">
+            {/* Modal Header */}
+            <div className="px-4 py-3 border-b border-slate-100 flex items-center justify-between gap-2 shrink-0 bg-white">
+              <div className="min-w-0">
+                <h2 className="text-xs sm:text-sm font-extrabold text-slate-900 flex items-center gap-1.5">
                   {isRevisionMode ? (
                     <>
-                      <Edit3 size={15} className="text-amber-600" />
-                      Revise Statement of Poll
+                      <Edit3 size={14} className="text-amber-600 shrink-0" />
+                      Revise Pink Sheet Return
                     </>
                   ) : (
-                    'Submit Statement of Poll'
+                    <>
+                      <FileText size={14} className="text-emerald-700 shrink-0" />
+                      Submit Pink Sheet (Statement of Poll)
+                    </>
                   )}
-                </p>
-                <p className="text-[10px] text-slate-400 mt-0.5">{selectedEvent.name}</p>
+                </h2>
+                <p className="text-[10px] text-slate-400 truncate mt-0.5">{selectedEvent?.name}</p>
               </div>
-              <button onClick={() => setShowSubmitModal(false)} className="p-1 rounded-lg text-slate-400 hover:text-slate-600 border-0 bg-transparent cursor-pointer">
+              <button
+                type="button"
+                onClick={() => setShowSubmitModal(false)}
+                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 border-0 bg-transparent cursor-pointer"
+              >
                 <X size={15} />
               </button>
             </div>
 
-            <div className="p-5 space-y-4 max-h-[70vh] overflow-y-auto pr-1">
+            {/* Sticky Live Math Integrity Bar */}
+            <div
+              className={`px-4 py-2.5 border-b shrink-0 transition-colors ${
+                isOverVoting
+                  ? 'bg-red-50 border-red-200'
+                  : 'bg-slate-50 border-slate-100'
+              }`}
+            >
+              <div className="flex items-center justify-between gap-2 text-[11px] flex-wrap tabular-nums">
+                <div className="flex items-center gap-2.5 flex-wrap">
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-amber-100 border border-amber-300 text-slate-900 font-extrabold">
+                    <span className="text-amber-800">#8 Nii Tan:</span>
+                    <span>{modalFocusPerf.focusVotes.toLocaleString()}</span>
+                    {calculatedValidVotes > 0 && (
+                      <span className="text-[10px] text-amber-800 font-bold">({modalFocusPerf.focusShare}%)</span>
+                    )}
+                  </span>
+                  <span className="text-slate-500">
+                    Valid: <strong className="text-slate-900">{calculatedValidVotes.toLocaleString()}</strong>
+                  </span>
+                  <span className="text-slate-500">
+                    Rej: <strong className="text-slate-900">{(rejectedVotes || 0).toLocaleString()}</strong>
+                  </span>
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <span className={`font-black ${isOverVoting ? 'text-red-700' : 'text-slate-900'}`}>
+                    {calculatedTotalCast.toLocaleString()}
+                    {activeMaxVoters > 0 && (
+                      <span className="font-semibold text-slate-400"> / {activeMaxVoters.toLocaleString()} max</span>
+                    )}
+                  </span>
+                  {isOverVoting ? (
+                    <span className="px-1.5 py-0.5 rounded bg-red-600 text-white text-[9px] font-black">
+                      OVER BY +{(calculatedTotalCast - activeMaxVoters).toLocaleString()}
+                    </span>
+                  ) : activeMaxVoters > 0 ? (
+                    <span className="text-[10px] text-emerald-700 font-bold">
+                      ({remainingAlbumVotes.toLocaleString()} left)
+                    </span>
+                  ) : null}
+                </div>
+              </div>
+              {activeMaxVoters > 0 && (
+                <div className="w-full h-1.5 bg-slate-200/80 rounded-full mt-1.5 overflow-hidden">
+                  <div
+                    className={`h-full rounded-full transition-all duration-300 ${isOverVoting ? 'bg-red-600' : 'bg-emerald-600'}`}
+                    style={{ width: `${castPctOfMax}%` }}
+                  />
+                </div>
+              )}
+            </div>
+
+            {/* Scrollable Form Body */}
+            <div className="p-4 space-y-4 overflow-y-auto flex-1">
               {errorMsg && (
-                <div className="p-3 bg-red-50 border border-red-200 text-red-700 text-[11px] font-bold rounded-xl flex items-center gap-1.5">
-                  <AlertTriangle size={13} className="shrink-0 text-red-500" />
+                <div className="p-2.5 bg-red-50 border border-red-200 text-red-700 text-[11px] font-bold rounded-xl flex items-center gap-2">
+                  <AlertTriangle size={14} className="shrink-0 text-red-500" />
                   <span>{errorMsg}</span>
                 </div>
               )}
 
-              {/* Revision / Duplicate Warning Banner */}
-              {isRevisionMode && (
-                <div className="p-3 bg-amber-50/80 border border-amber-200 text-amber-900 rounded-xl text-[11px] space-y-1">
-                  <div className="flex items-center gap-1.5 font-extrabold text-amber-950">
-                    <History size={13} className="text-amber-600 shrink-0" />
-                    <span>Existing Submission Detected (Revision Mode)</span>
-                  </div>
-                  <p className="text-[10px] text-amber-800 leading-snug">
-                    A result sheet already exists for this station. Modifying will update the records and log a mandatory correction audit trail.
+              {isOverVoting && (
+                <div className="p-2.5 bg-amber-50 border border-amber-200 text-amber-950 text-[11px] rounded-xl flex items-start gap-2">
+                  <AlertTriangle size={14} className="shrink-0 text-amber-600 mt-0.5" />
+                  <p className="leading-snug">
+                    <strong>Over-Voting Detected:</strong> Total cast ({calculatedTotalCast.toLocaleString()}) exceeds{' '}
+                    <strong>{selectedStation?.name}</strong>&apos;s album max ({activeMaxVoters.toLocaleString()}). Submitting will auto-flag this sheet as <strong>REJECTED</strong> and log a Critical Incident.
                   </p>
                 </div>
               )}
 
-              {/* Logged in Agent Session Banner */}
-              <div className="bg-slate-50 border border-slate-200 p-3 rounded-xl flex items-center justify-between">
-                <div className="flex items-center gap-2.5">
-                  <div className="w-8 h-8 rounded-full bg-slate-900 text-white flex items-center justify-center font-bold text-xs shrink-0">
-                    {userProfile?.name?.slice(0, 2).toUpperCase() || 'AG'}
-                  </div>
-                  <div>
-                    <p className="font-extrabold text-slate-800 text-xs">{userProfile?.name || 'Authenticated Agent'}</p>
-                    <p className="text-[10px] text-slate-400 font-medium">{ROLE_LABELS[userProfile?.role || ''] || userProfile?.role} · Active Session</p>
-                  </div>
-                </div>
-                {userProfile?.assignedStationCode && (
-                  <span className="text-[9px] font-mono font-black bg-white border border-slate-200 text-slate-700 px-2 py-0.5 rounded-md">
-                    {userProfile.assignedStationCode}
-                  </span>
-                )}
-              </div>
+              {/* 1. Voting Centre Selection */}
+              <div className="space-y-1.5">
+                <label className="block text-[10px] font-extrabold text-slate-500 uppercase tracking-wider">
+                  1. Voting Centre
+                </label>
 
-              {/* Center Allocation / Searchable Selector */}
-              {userProfile?.assignedStationCode ? (
-                <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl space-y-1">
-                  <span className="text-[9px] font-extrabold text-slate-400 uppercase tracking-wider block">Assigned Polling Station</span>
-                  <p className="font-extrabold text-slate-800 text-xs">{userProfile.assignedStationName || 'Station Center'} ({userProfile.assignedStationCode})</p>
-                  <p className="text-[10px] text-slate-500 font-medium">
-                    Constituency: <strong>{userProfile.assignedConstituencyName || 'N/A'}</strong> · Region: <strong>{userProfile.assignedRegionName || 'N/A'}</strong>
-                  </p>
-                </div>
-              ) : (
-                <div className="space-y-2">
-                  <label className="block text-[10px] font-extrabold text-slate-600 uppercase tracking-wider">
-                    Select Target Polling Station *
-                  </label>
-
-                  {/* Selected Station Display Box */}
-                  {selectedStation ? (
-                    <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl flex items-center justify-between gap-2">
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-1.5">
-                          <span className="font-mono text-[9px] font-black bg-slate-900 text-white px-1.5 py-0.2 rounded">
-                            {selectedStation.code}
-                          </span>
-                          <p className="text-xs font-black text-slate-800 truncate">{selectedStation.name}</p>
+                {userProfile?.assignedStationCode && !isSupervisor ? (
+                  <div className="p-2.5 bg-slate-50 border border-slate-200 rounded-xl flex items-center justify-between">
+                    <div>
+                      <p className="text-xs font-extrabold text-slate-800">{selectedStation?.name}</p>
+                      <p className="text-[10px] text-slate-500">
+                        {selectedStation?.regionName} · {selectedStation?.code} · Max Voters: <strong>{activeMaxVoters.toLocaleString()}</strong>
+                      </p>
+                    </div>
+                    <Lock size={13} className="text-slate-400" />
+                  </div>
+                ) : (
+                  <div className="space-y-1.5">
+                    <div className="p-2.5 bg-slate-50 border border-slate-200 rounded-xl flex items-center justify-between gap-2">
+                      {selectedStation ? (
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-1.5">
+                            {selectedStation.stationNo != null && (
+                              <span className="font-mono text-[9px] font-black bg-slate-900 text-white px-1.5 py-0.5 rounded">
+                                PS #{String(selectedStation.stationNo).padStart(2, '0')}
+                              </span>
+                            )}
+                            <p className="text-xs font-extrabold text-slate-900 truncate">{selectedStation.name}</p>
+                          </div>
+                          <p className="text-[10px] text-slate-500 mt-0.5">
+                            {selectedStation.regionName} · {selectedStation.code} · Album Max:{' '}
+                            <strong className="text-emerald-700">{selectedStation.registeredVoters.toLocaleString()}</strong>
+                          </p>
                         </div>
-                        <p className="text-[10px] text-slate-500 mt-0.5">
-                          {selectedStation.constituencyName} · {selectedStation.regionName} · Registered Voters: <strong>{selectedStation.registeredVoters?.toLocaleString() || 0}</strong>
-                        </p>
-                      </div>
+                      ) : (
+                        <span className="text-xs text-slate-400">Select a voting centre...</span>
+                      )}
                       <button
                         type="button"
-                        onClick={() => setIsStationDropdownOpen(!isStationDropdownOpen)}
-                        className="px-2.5 py-1 text-[10px] font-extrabold bg-white border border-slate-300 text-slate-700 hover:bg-slate-100 rounded-lg transition-colors cursor-pointer shrink-0"
+                        onClick={() => setIsStationPickerOpen((p) => !p)}
+                        className="px-2.5 py-1 text-[10px] font-bold bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 rounded-lg cursor-pointer shrink-0"
                       >
-                        {isStationDropdownOpen ? 'Close' : 'Change Center'}
+                        {isStationPickerOpen ? 'Done' : 'Change'}
                       </button>
                     </div>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={() => setIsStationDropdownOpen(true)}
-                      className="w-full p-2.5 bg-slate-50 hover:bg-slate-100 border border-dashed border-slate-300 rounded-xl text-xs font-bold text-slate-600 text-left cursor-pointer transition-colors flex items-center justify-between"
-                    >
-                      <span>Click to choose a polling station...</span>
-                      <ChevronRight size={14} className="text-slate-400" />
-                    </button>
-                  )}
 
-                  {/* Dropdown Combobox Search & List */}
-                  {isStationDropdownOpen && (
-                    <div className="bg-white border border-slate-200 rounded-xl shadow-lg p-2 space-y-2 max-h-56 overflow-hidden flex flex-col animate-in fade-in">
-                      <div className="relative">
-                        <Search size={12} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
-                        <input
-                          type="text"
-                          value={stationSearch}
-                          onChange={e => setStationSearch(e.target.value)}
-                          placeholder="Search center name, code, constituency, region..."
-                          className="w-full pl-7 pr-3 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-[11px] text-slate-800 focus:outline-none focus:ring-2 focus:ring-slate-900/20"
-                          autoFocus
-                        />
-                      </div>
-                      <div className="overflow-y-auto space-y-1 max-h-40 divide-y divide-slate-100">
-                        {filteredStations.length > 0 ? (
-                          filteredStations.map(st => {
-                            const isSelected = selectedStation?.code === st.code;
-                            const hasReturn = pinkSheets.some(p => p.stationCode === st.code);
+                    {isStationPickerOpen && (
+                      <div className="bg-white border border-slate-200 rounded-xl p-2 shadow-lg space-y-1.5">
+                        <div className="relative">
+                          <Search size={11} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
+                          <input
+                            value={stationSearch}
+                            onChange={(e) => setStationSearch(e.target.value)}
+                            placeholder="Search PS #, centre, or region..."
+                            className="w-full h-7 pl-7 pr-2 bg-slate-50 border border-slate-200 rounded-lg text-[11px] text-slate-700 focus:outline-none"
+                            autoFocus
+                          />
+                        </div>
+                        <div className="max-h-44 overflow-y-auto divide-y divide-slate-100">
+                          {pickerFilteredStations.map((st) => {
+                            const hasSheet = sheetByStationCode.has(st.code);
+                            const isPicked = selectedStation?.code === st.code;
                             return (
                               <button
-                                key={st.id || st.code}
+                                key={st.id}
                                 type="button"
-                                onClick={() => selectStation(st)}
-                                className={`w-full text-left p-2 rounded-lg transition-all flex items-center justify-between gap-2 cursor-pointer border-0 ${
-                                  isSelected ? 'bg-emerald-50 text-emerald-900' : 'bg-transparent text-slate-700 hover:bg-slate-50'
+                                onClick={() => loadStationIntoModal(st)}
+                                className={`w-full text-left px-2 py-1.5 rounded-lg flex items-center justify-between gap-2 border-0 cursor-pointer ${
+                                  isPicked ? 'bg-emerald-50 text-emerald-900' : 'bg-transparent hover:bg-slate-50 text-slate-700'
                                 }`}
                               >
                                 <div className="min-w-0">
-                                  <div className="flex items-center gap-1.5">
-                                    <span className="font-mono text-[9px] font-bold text-slate-500 bg-slate-100 px-1.5 py-0.2 rounded">
-                                      {st.code}
-                                    </span>
-                                    <p className="text-xs font-bold truncate text-slate-800">{st.name}</p>
-                                  </div>
-                                  <p className="text-[10px] text-slate-400 mt-0.5">
-                                    {st.constituencyName} · {st.regionName} · Voters: {st.registeredVoters?.toLocaleString() || 0}
+                                  <p className="text-[11px] font-bold truncate">
+                                    {st.stationNo != null ? `PS #${String(st.stationNo).padStart(2, '0')} · ` : ''}
+                                    {st.name}
+                                  </p>
+                                  <p className="text-[9px] text-slate-400">
+                                    {st.regionName} · Max: {st.registeredVoters.toLocaleString()}
                                   </p>
                                 </div>
-                                <div className="shrink-0 flex items-center gap-1">
-                                  {hasReturn && (
-                                    <span className="text-[8px] font-extrabold px-1.5 py-0.2 rounded bg-amber-100 text-amber-800 border border-amber-200">
-                                      Has Return
+                                <div className="flex items-center gap-1 shrink-0">
+                                  {hasSheet && (
+                                    <span className="text-[8px] font-bold bg-amber-100 text-amber-800 px-1.5 py-0.5 rounded">
+                                      Submitted
                                     </span>
                                   )}
-                                  {isSelected && <Check size={14} className="text-emerald-600" />}
+                                  {isPicked && <Check size={12} className="text-emerald-600" />}
                                 </div>
                               </button>
                             );
-                          })
-                        ) : (
-                          <p className="text-center py-4 text-slate-400 text-[10px] italic">No matching polling stations found.</p>
-                        )}
-                      </div>
-                    </div>
-                  )}
-                </div>
-              )}
-
-              {/* Over-Voting Warning Banner */}
-              {(() => {
-                const effectiveRegisteredVoters = selectedStation?.registeredVoters || userProfile?.registeredVoters || 0;
-                if (effectiveRegisteredVoters > 0 && calculatedTotalVotesCast > effectiveRegisteredVoters) {
-                  return (
-                    <div className="p-3 bg-amber-50 border border-amber-200 text-amber-900 text-[11px] font-bold rounded-xl flex items-start gap-2 animate-in fade-in">
-                      <AlertTriangle size={15} className="shrink-0 text-amber-600 mt-0.5" />
-                      <div>
-                        <p className="font-extrabold text-amber-950">Center Parameter Integrity Warning</p>
-                        <p className="text-[10px] text-amber-800 mt-0.5 leading-snug">
-                          Total votes cast (<strong>{calculatedTotalVotesCast.toLocaleString()}</strong>) exceeds registered voters limit (<strong>{effectiveRegisteredVoters.toLocaleString()}</strong>) for {selectedStation?.name || 'this station'}. An over-voting incident will be flagged automatically.
-                        </p>
-                      </div>
-                    </div>
-                  );
-                }
-                return null;
-              })()}
-
-              {/* Contesting Candidates Votes Section */}
-              <div>
-                <p className="text-[10px] font-extrabold text-slate-400 uppercase tracking-widest mb-2 flex items-center gap-1">
-                  <Calculator size={11} /> Candidate Votes Recorded
-                </p>
-                {candidates.length > 0 ? (
-                  <div className="space-y-2">
-                    {candidates.map(c => (
-                      <div key={c.id} className="flex items-center justify-between p-2.5 bg-slate-50/70 border border-slate-200/80 rounded-xl">
-                        <div className="flex items-center gap-2.5">
-                          <CandidateAvatar candidate={c} size="sm" />
-                          <div>
-                            <p className="text-[11px] font-bold text-slate-800">{c.name}</p>
-                            <p className="text-[9px] text-slate-400 font-mono">Code: {c.code} · {c.currentRole || 'Candidate'}</p>
-                          </div>
+                          })}
                         </div>
-                        <input
-                          type="number"
-                          min="0"
-                          value={candidateVotes[c.code] ?? ''}
-                          onChange={e => {
-                            const val = parseInt(e.target.value) || 0;
-                            setCandidateVotes({ ...candidateVotes, [c.code]: val });
-                          }}
-                          placeholder="0"
-                          className="w-24 px-3 py-1.5 bg-white border border-slate-200 rounded-lg text-right font-extrabold text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-slate-900/20"
-                        />
                       </div>
-                    ))}
+                    )}
                   </div>
-                ) : (
-                  <p className="text-[10px] text-slate-400 italic">No candidates linked to active event.</p>
                 )}
               </div>
 
-              {/* Rejected and Total Ballots */}
-              <div className="grid grid-cols-2 gap-3 p-3 bg-slate-50 border border-slate-200 rounded-xl">
-                <div>
-                  <label className="block text-[10px] font-extrabold text-slate-500 uppercase tracking-wider mb-1">
-                    Rejected Ballots
+              {/* 2. Ballot #8 Priority Entry + Remaining 31 Candidates */}
+              <div className="space-y-2.5">
+                {focusCandidate && (
+                  <div className="rounded-xl border-2 border-amber-300 bg-amber-50/80 p-3 flex items-center justify-between gap-3">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <div className="relative shrink-0">
+                        <CandidateAvatar candidate={focusCandidate} size="md" />
+                        <span className="absolute -bottom-1 -right-1 px-1 py-0.2 rounded bg-amber-400 text-slate-950 text-[8px] font-black leading-tight">
+                          #8
+                        </span>
+                      </div>
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <span className="text-[9px] font-black uppercase tracking-wider text-amber-800">
+                            Ballot #8 · Priority Entry
+                          </span>
+                          {calculatedValidVotes > 0 && modalFocusPerf.focusRank && (
+                            <span
+                              className={`px-1.5 py-0.2 rounded text-[9px] font-extrabold ${
+                                modalFocusPerf.isFocusLeading
+                                  ? 'bg-emerald-600 text-white'
+                                  : 'bg-white border border-amber-300 text-slate-800'
+                              }`}
+                            >
+                              {modalFocusPerf.isFocusLeading
+                                ? `Leading #1 (${modalFocusPerf.margin >= 0 ? `+${modalFocusPerf.margin}` : modalFocusPerf.margin})`
+                                : `Rank #${modalFocusPerf.focusRank} (${modalFocusPerf.margin})`}
+                            </span>
+                          )}
+                        </div>
+                        <p className="text-xs font-black text-slate-950 truncate mt-0.5">
+                          {focusCandidate.name}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="flex flex-col items-end shrink-0">
+                      <input
+                        type="number"
+                        inputMode="numeric"
+                        min={0}
+                        value={(candidateVotes[focusCandidate.code || FOCUS_CANDIDATE.code] ?? 0) === 0 ? '' : candidateVotes[focusCandidate.code || FOCUS_CANDIDATE.code]}
+                        onChange={(e) => {
+                          const num = Math.max(0, parseInt(e.target.value, 10) || 0);
+                          const code = focusCandidate.code || FOCUS_CANDIDATE.code;
+                          setCandidateVotes((prev) => ({ ...prev, [code]: num }));
+                        }}
+                        placeholder="0"
+                        className="w-20 h-9 px-2.5 bg-white border-2 border-amber-400 rounded-lg text-right text-sm font-black text-slate-950 tabular-nums focus:outline-none focus:ring-2 focus:ring-amber-500/40"
+                      />
+                      <span className="text-[9px] font-semibold text-amber-800 mt-0.5 tabular-nums">
+                        {calculatedValidVotes > 0 ? `${modalFocusPerf.focusShare}% share` : 'Enter #8 votes'}
+                      </span>
+                    </div>
+                  </div>
+                )}
+
+                <div className="flex items-center justify-between gap-2 flex-wrap pt-1">
+                  <label className="text-[10px] font-extrabold text-slate-500 uppercase tracking-wider">
+                    2. Other Contesting Candidates ({Math.max(0, candidates.length - (focusCandidate ? 1 : 0))})
                   </label>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => setOnlyEnteredCandidates((p) => !p)}
+                      className={`px-2 py-0.5 text-[10px] font-bold rounded-md border cursor-pointer transition-colors ${
+                        onlyEnteredCandidates
+                          ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                          : 'bg-white text-slate-500 border-slate-200 hover:bg-slate-50'
+                      }`}
+                    >
+                      {onlyEnteredCandidates ? 'Showing Scored' : 'Scored Only'}
+                    </button>
+                  </div>
+                </div>
+
+                <div className="relative">
+                  <Search size={11} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
+                  <input
+                    value={candidateSearch}
+                    onChange={(e) => setCandidateSearch(e.target.value)}
+                    placeholder="Quick-filter by ballot # or candidate name..."
+                    className="w-full h-7 pl-7 pr-6 bg-slate-50 border border-slate-200/80 rounded-lg text-[11px] text-slate-700 focus:outline-none focus:ring-1 focus:ring-emerald-600/30 focus:bg-white"
+                  />
+                  {candidateSearch && (
+                    <button
+                      type="button"
+                      onClick={() => setCandidateSearch('')}
+                      className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 border-0 bg-transparent p-0 cursor-pointer"
+                    >
+                      <X size={11} />
+                    </button>
+                  )}
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 max-h-64 overflow-y-auto pr-0.5">
+                  {modalFilteredCandidates.map((c: any, idx: number) => {
+                    const ballotPos = c.ballotPosition ?? idx + 1;
+                    const val = candidateVotes[c.code] ?? 0;
+                    return (
+                      <div
+                        key={c.id}
+                        className={`px-2 py-1.5 rounded-lg border flex items-center justify-between gap-2 transition-colors ${
+                          val > 0 ? 'bg-emerald-50/40 border-emerald-200/80' : 'bg-slate-50/60 border-slate-200/70'
+                        }`}
+                      >
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          <span className="font-mono text-[9px] font-black text-slate-400 w-5 shrink-0 text-center">
+                            {String(ballotPos).padStart(2, '0')}
+                          </span>
+                          <CandidateAvatar candidate={c} size="xs" />
+                          <span className="text-[11px] font-bold text-slate-800 truncate">{c.name}</span>
+                        </div>
+                        <input
+                          type="number"
+                          inputMode="numeric"
+                          min={0}
+                          value={val === 0 ? '' : val}
+                          onChange={(e) => {
+                            const num = Math.max(0, parseInt(e.target.value, 10) || 0);
+                            setCandidateVotes((prev) => ({ ...prev, [c.code]: num }));
+                          }}
+                          placeholder="0"
+                          className="w-16 h-7 px-2 bg-white border border-slate-200 rounded-md text-right text-xs font-extrabold text-slate-900 tabular-nums focus:outline-none focus:ring-1 focus:ring-emerald-600/40 shrink-0"
+                        />
+                      </div>
+                    );
+                  })}
+                </div>
+
+                {/* Rejected Ballots Row */}
+                <div className="px-3 py-2 bg-slate-50 border border-slate-200/80 rounded-xl flex items-center justify-between gap-3">
+                  <div>
+                    <p className="text-[11px] font-bold text-slate-700">Rejected / Spoilt Ballots</p>
+                    <p className="text-[9px] text-slate-400">Added to valid votes to compute total cast</p>
+                  </div>
                   <input
                     type="number"
-                    min="0"
-                    value={rejectedVotes || ''}
-                    onChange={e => setRejectedVotes(parseInt(e.target.value) || 0)}
+                    inputMode="numeric"
+                    min={0}
+                    value={rejectedVotes === 0 ? '' : rejectedVotes}
+                    onChange={(e) => setRejectedVotes(Math.max(0, parseInt(e.target.value, 10) || 0))}
                     placeholder="0"
-                    className="w-full p-2 bg-white border border-slate-200 rounded-lg text-xs font-bold text-slate-800"
+                    className="w-20 h-8 px-2.5 bg-white border border-slate-200 rounded-lg text-right text-xs font-extrabold text-slate-900 tabular-nums focus:outline-none focus:ring-1 focus:ring-emerald-600/40"
                   />
-                </div>
-                <div className="flex flex-col justify-center">
-                  <span className="text-[10px] font-extrabold text-slate-400 uppercase tracking-wider">Total Votes Cast</span>
-                  <p className="text-base font-black text-slate-800 mt-0.5">{calculatedTotalVotesCast.toLocaleString()} votes</p>
                 </div>
               </div>
 
-              {/* Mandatory Revision Reason if Editing Existing */}
+              {/* 3. Physical Pink Sheet Photo Proof */}
+              <div className="space-y-1.5">
+                <label className="block text-[10px] font-extrabold text-slate-500 uppercase tracking-wider">
+                  3. Signed Pink Sheet Photo (Proof)
+                </label>
+
+                {previewUrl ? (
+                  <div className="relative rounded-xl border border-emerald-200 overflow-hidden bg-slate-900/5 p-2 flex items-center gap-3">
+                    <img
+                      src={previewUrl}
+                      alt="Pink sheet preview"
+                      className="w-20 h-20 object-cover rounded-lg border border-slate-200 shrink-0"
+                    />
+                    <div className="min-w-0 flex-1">
+                      <p className="text-xs font-bold text-slate-800 truncate">{selectedFile?.name}</p>
+                      <p className="text-[10px] text-emerald-700 font-semibold mt-0.5">
+                        Ready to upload with submission
+                      </p>
+                      <button
+                        type="button"
+                        onClick={clearSelectedFile}
+                        className="mt-1.5 text-[10px] font-bold text-red-600 hover:underline border-0 bg-transparent p-0 cursor-pointer"
+                      >
+                        Remove photo
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <label className="flex items-center justify-center gap-2 p-3 border border-dashed border-slate-300 hover:border-emerald-500 bg-slate-50/70 hover:bg-emerald-50/30 rounded-xl cursor-pointer transition-colors">
+                    <Camera size={15} className="text-slate-500" />
+                    <span className="text-[11px] font-bold text-slate-600">
+                      Tap to snap or upload signed pink sheet photo
+                    </span>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      capture="environment"
+                      onChange={handleFileChange}
+                      className="hidden"
+                    />
+                  </label>
+                )}
+              </div>
+
+              {/* 4. Mandatory Revision Reason (if revising) */}
               {isRevisionMode && (
                 <div className="space-y-1">
-                  <label className="block text-[10px] font-extrabold text-amber-900 uppercase tracking-wider">
+                  <label className="block text-[10px] font-extrabold text-amber-800 uppercase tracking-wider">
                     Mandatory Revision Reason *
                   </label>
                   <textarea
                     rows={2}
                     value={revisionReason}
-                    onChange={e => setRevisionReason(e.target.value)}
-                    placeholder="State reason (e.g., Recount conducted by EC polling team due to vote tally discrepancy)"
-                    className="w-full p-2 bg-white border border-amber-300 rounded-lg text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-amber-500/30 font-medium"
+                    onChange={(e) => setRevisionReason(e.target.value)}
+                    placeholder="Explain why these figures are being corrected (e.g., Recount verified with Presiding Officer)"
+                    className="w-full p-2 bg-amber-50/40 border border-amber-300 rounded-xl text-xs text-slate-800 focus:outline-none focus:ring-1 focus:ring-amber-500"
                     required
                   />
                 </div>
               )}
 
-              {/* Image Upload */}
-              <div>
-                <label className="block text-[10px] font-extrabold text-slate-500 uppercase tracking-wider mb-1">
-                  Attach Pink Sheet / Evidence Photo {isRevisionMode ? '(Optional for Revision)' : '(Optional)'}
-                </label>
-                <input
-                  type="file"
-                  accept="image/*"
-                  onChange={handleFileSelect}
-                  className="w-full text-[11px] text-slate-600 file:mr-2 file:py-1 file:px-2.5 file:rounded-lg file:border-0 file:text-[10px] file:font-bold file:bg-slate-900 file:text-white hover:file:bg-slate-800 cursor-pointer"
-                />
-                {selectedFile && !uploadingImage && (
-                  <p className="text-[10px] text-emerald-600 font-bold mt-1 flex items-center gap-1">
-                    <CheckCircle2 size={11} /> Selected: {selectedFile.name} (Will upload upon clicking submit)
-                  </p>
-                )}
-                {uploadingImage && (
-                  <p className="text-[10px] text-blue-600 font-bold mt-1 flex items-center gap-1 animate-pulse">
-                    <Loader2 size={11} className="animate-spin" /> Uploading photo to database...
-                  </p>
-                )}
-              </div>
-
-              {/* Security Authorization: Super Admin Bypass vs Agent PIN */}
+              {/* 5. Authorization */}
               {isSupervisor ? (
-                <div className="bg-emerald-50/80 border border-emerald-300 p-3 rounded-xl flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    <ShieldCheck size={16} className="text-emerald-600 shrink-0" />
-                    <div>
-                      <p className="text-xs font-black text-emerald-950">Administrative Direct Authorization</p>
-                      <p className="text-[10px] text-emerald-800 font-medium">Authorized as {ROLE_LABELS[userProfile?.role || ''] || userProfile?.role} — Field Agent PIN requirement bypassed.</p>
-                    </div>
+                <div className="px-3 py-2 bg-emerald-50/70 border border-emerald-200 rounded-xl flex items-center justify-between gap-2 text-[11px]">
+                  <div className="flex items-center gap-1.5 text-emerald-900 font-bold">
+                    <ShieldCheck size={14} className="text-emerald-600 shrink-0" />
+                    <span>Direct {ROLE_LABELS[userProfile?.role || ''] || 'Supervisor'} Authorization</span>
                   </div>
-                  <span className="text-[9px] font-black uppercase bg-emerald-200 text-emerald-900 px-2 py-0.5 rounded shrink-0">
-                    Super Admin Bypass
+                  <span className="text-[9px] font-extrabold uppercase text-emerald-700 bg-emerald-100 px-1.5 py-0.5 rounded">
+                    Bypassed
                   </span>
                 </div>
               ) : (
-                <div className="bg-emerald-50/70 border border-emerald-200 p-3 rounded-xl space-y-1.5">
-                  <label className="block text-[10px] font-extrabold text-emerald-900 uppercase tracking-wider flex items-center gap-1">
-                    <Key size={11} className="text-emerald-700" />
-                    Agent 6-Digit Event Security PIN Authorization *
+                <div className="space-y-1">
+                  <label className="block text-[10px] font-extrabold text-slate-600 uppercase tracking-wider flex items-center gap-1">
+                    <Key size={10} /> Confirm Account Password *
                   </label>
                   <input
                     type="password"
-                    maxLength={6}
-                    value={agentPin}
-                    onChange={e => setAgentPin(e.target.value)}
-                    placeholder="000000"
-                    className="w-full px-3 py-2 bg-white border border-emerald-300 rounded-xl text-center font-mono font-black tracking-widest text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-600/30"
+                    value={agentPassword}
+                    onChange={(e) => setAgentPassword(e.target.value)}
+                    placeholder="Enter your login password"
+                    className="w-full h-9 px-3 bg-white border border-slate-200 rounded-xl text-xs font-semibold text-slate-800 focus:outline-none focus:ring-1 focus:ring-emerald-600/40"
                     required
                   />
                 </div>
               )}
             </div>
 
-            <div className="flex gap-2 p-4 border-t border-slate-100 bg-slate-50/50">
-              <button onClick={() => setShowSubmitModal(false)} className="flex-1 py-2 bg-slate-100 text-slate-600 font-bold text-[11px] rounded-lg border-0 cursor-pointer">Cancel</button>
+            {/* Modal Footer */}
+            <div className="px-4 py-3 bg-slate-50 border-t border-slate-100 flex items-center gap-2 shrink-0">
               <button
-                onClick={handleSubmitNew}
-                disabled={submitting || uploadingImage || !selectedStationCode || (!isSupervisor && agentPin.length < 6) || (isRevisionMode && !revisionReason.trim())}
-                className="flex-[2] py-2 bg-slate-900 text-white font-extrabold text-[11px] rounded-lg disabled:opacity-40 hover:bg-slate-800 transition-colors border-0 cursor-pointer flex items-center justify-center gap-1.5"
+                type="button"
+                onClick={() => setShowSubmitModal(false)}
+                className="px-4 py-2 bg-white hover:bg-slate-100 text-slate-600 border border-slate-200 text-xs font-bold rounded-xl cursor-pointer"
               >
-                {submitting ? (
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleSubmitPinkSheet}
+                disabled={
+                  submitting ||
+                  uploadingImage ||
+                  !selectedStation?.code ||
+                  (!isSupervisor && !agentPassword) ||
+                  (isRevisionMode && !revisionReason.trim())
+                }
+                className="flex-1 py-2 bg-emerald-800 hover:bg-emerald-900 text-white text-xs font-extrabold rounded-xl disabled:opacity-40 transition-colors border-0 cursor-pointer flex items-center justify-center gap-1.5"
+              >
+                {submitting || uploadingImage ? (
                   <>
-                    <Loader2 size={12} className="animate-spin" /> {isRevisionMode ? 'Updating Result & Audit Log...' : 'Verifying & Saving Statement...'}
+                    <Loader2 size={13} className="animate-spin" />
+                    <span>{uploadingImage ? 'Uploading photo...' : 'Saving pink sheet...'}</span>
                   </>
+                ) : isRevisionMode ? (
+                  'Save Revision & Audit Log'
                 ) : (
-                  isRevisionMode ? 'Authorize Result Revision' : 'Authorize & Submit Statement'
+                  'Submit Pink Sheet'
                 )}
               </button>
             </div>
@@ -1305,282 +1434,379 @@ export default function PinkSheetsPage() {
         </div>
       )}
 
-      {/* MAIN VIEW: CARDS GRID OR TABLE LEDGER */}
-      {loading ? (
-        <div className="flex justify-center items-center py-16 text-slate-400 text-xs gap-2">
-          <Loader2 size={18} className="animate-spin" /> Loading Database Pink Sheets...
-        </div>
-      ) : filtered.length === 0 ? (
-        <div className="bg-white border border-slate-100 rounded-xl p-12 text-center text-slate-400 text-xs italic">
-          No statement returns found matching your query.
-        </div>
-      ) : viewMode === 'grid' ? (
-        /* CREATIVE CARD GRID VIEW */
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-          {filtered.map(ps => {
-            const approvalCheck = canApproveSubmission(userProfile, ps);
-            return (
-              <div
-                key={ps.id}
-                className="bg-white border border-slate-100 rounded-2xl p-4 shadow-2xs hover:shadow-sm hover:border-slate-200 transition-all flex flex-col justify-between space-y-3 relative group"
-              >
-                <div>
-                  {/* Top Badges Strip */}
-                  <div className="flex items-center justify-between gap-2 mb-2">
-                    <span className="font-mono text-[9px] font-black px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 border border-slate-200">
-                      {ps.stationCode}
+      {/* ===================================================================== */}
+      {/* SIDE-BY-SIDE VERIFICATION DOSSIER MODAL (Photo Proof vs. Numbers)     */}
+      {/* ===================================================================== */}
+      {selectedSheet && (
+        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center sm:p-4 bg-black/60 backdrop-blur-xs">
+          <div className="bg-white w-full sm:max-w-4xl rounded-t-2xl sm:rounded-2xl shadow-2xl border border-slate-200 overflow-hidden flex flex-col max-h-[92dvh]">
+            {/* Header */}
+            <div className="px-4 py-3 border-b border-slate-100 flex items-center justify-between gap-2 shrink-0">
+              <div className="min-w-0">
+                <div className="flex items-center gap-1.5 flex-wrap">
+                  {selectedSheet.stationNo != null && (
+                    <span className="font-mono text-[9px] font-black bg-slate-900 text-white px-1.5 py-0.5 rounded">
+                      PS #{String(selectedSheet.stationNo).padStart(2, '0')}
                     </span>
-                    <div className="flex items-center gap-1">
-                      {ps.isRevised && (
-                        <span className="text-[8px] font-extrabold bg-amber-100 text-amber-900 border border-amber-200 px-1.5 py-0.2 rounded">
-                          REVISED
-                        </span>
-                      )}
-                      <span className={`text-[9px] font-extrabold px-2 py-0.5 rounded-full border ${
-                        ps.status === 'VERIFIED' ? 'bg-emerald-50 text-emerald-700 border-emerald-200' :
-                        ps.status === 'REJECTED' ? 'bg-red-50 text-red-700 border-red-200' : 'bg-amber-50 text-amber-700 border-amber-200'
-                      }`}>
-                        {ps.status}
-                      </span>
+                  )}
+                  <h2 className="text-xs sm:text-sm font-extrabold text-slate-900 truncate">
+                    {selectedSheet.stationName}
+                  </h2>
+                  <StatusBadge status={selectedSheet.status} overVoting={selectedSheet.overVoting} />
+                </div>
+                <p className="text-[10px] text-slate-400 mt-0.5 truncate">
+                  {selectedSheet.region} · {selectedSheet.stationCode} · Submitted by{' '}
+                  <strong className="text-slate-600">{selectedSheet.submittedBy}</strong> ({selectedSheet.updatedAt || selectedSheet.submittedAt})
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSelectedSheet(null)}
+                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 border-0 bg-transparent cursor-pointer shrink-0"
+              >
+                <X size={15} />
+              </button>
+            </div>
+
+            {/* Body: Side-by-Side Photo Proof (Left) & Numbers/Governance (Right) */}
+            <div className="grid grid-cols-1 md:grid-cols-12 flex-1 overflow-y-auto md:overflow-hidden">
+              {/* Left 5 Cols: Physical Pink Sheet Photo Viewer */}
+              <div className="md:col-span-5 bg-slate-900/5 border-b md:border-b-0 md:border-r border-slate-200/80 p-3.5 flex flex-col gap-2.5 md:overflow-y-auto">
+                <div className="flex items-center justify-between">
+                  <span className="text-[10px] font-extrabold text-slate-500 uppercase tracking-wider flex items-center gap-1">
+                    <ImageIcon size={11} /> Signed Pink Sheet Photo
+                  </span>
+                  {selectedSheet.images[0] && (
+                    <a
+                      href={selectedSheet.images[0]}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="text-[10px] font-bold text-emerald-700 hover:underline inline-flex items-center gap-0.5"
+                    >
+                      Full Size <ExternalLink size={10} />
+                    </a>
+                  )}
+                </div>
+
+                {selectedSheet.images && selectedSheet.images.length > 0 ? (
+                  <div className="space-y-2">
+                    {selectedSheet.images.map((img, i) => (
+                      <a
+                        key={i}
+                        href={img}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="block rounded-xl overflow-hidden border border-slate-200 bg-white shadow-2xs"
+                      >
+                        <img
+                          src={img}
+                          alt={`Signed pink sheet ${i + 1}`}
+                          className="w-full max-h-72 md:max-h-96 object-contain bg-slate-950/5"
+                        />
+                      </a>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="flex-1 min-h-[140px] rounded-xl border border-dashed border-slate-300 bg-white/70 flex flex-col items-center justify-center p-4 text-center">
+                    <ImageIcon size={20} className="text-slate-300 mb-1.5" />
+                    <p className="text-[11px] font-bold text-slate-500">No photo attached</p>
+                    <p className="text-[10px] text-slate-400 mt-0.5">
+                      Ask the centre agent to upload a photo via Revise for visual verification.
+                    </p>
+                  </div>
+                )}
+              </div>
+
+              {/* Right 7 Cols: Math Integrity, Tally / Diff / History, Supervisor Decision */}
+              <div className="md:col-span-7 p-3.5 space-y-3 md:overflow-y-auto">
+                {/* Ballot #8 Nii Tan Centre Scorecard inside Dossier */}
+                {(() => {
+                  const fp = computeFocusPerformance(candidates as any[], selectedSheet.votes, selectedSheet.valid);
+                  return (
+                    <div className="rounded-xl border border-amber-300 bg-amber-50/80 px-3 py-2 flex items-center justify-between gap-2 flex-wrap">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <img
+                          src={getFocusCandidatePhotoUrl(candidates as any[])}
+                          alt={FOCUS_CANDIDATE.shortName}
+                          className="w-8 h-8 rounded-lg object-cover object-top border border-amber-400 shrink-0"
+                        />
+                        <div className="min-w-0">
+                          <p className="text-[11px] font-black text-slate-950 truncate">
+                            #8 {FOCUS_CANDIDATE.fullName}
+                          </p>
+                          <p className="text-[10px] text-amber-900/80 font-semibold">
+                            {fp.focusRank
+                              ? fp.isFocusLeading
+                                ? `Leading this centre (+${fp.margin} ahead of ${fp.rivalName || '#2'})`
+                                : `Ranked #${fp.focusRank} (${fp.margin} vs ${fp.leaderName})`
+                              : 'No votes tallied'}
+                          </p>
+                        </div>
+                      </div>
+                      <div className="text-right tabular-nums shrink-0">
+                        <p className="text-sm font-black text-slate-950 leading-none">
+                          {fp.focusVotes.toLocaleString()}
+                        </p>
+                        <p className="text-[10px] font-bold text-amber-800 mt-0.5">{fp.focusShare}% share</p>
+                      </div>
                     </div>
+                  );
+                })()}
+
+                {/* Compact Math Integrity Strip */}
+                <div className="grid grid-cols-4 divide-x divide-slate-100 bg-slate-50 border border-slate-200/80 rounded-xl text-center">
+                  <div className="py-2 px-1">
+                    <p className="text-[9px] font-bold text-slate-400 uppercase">Valid</p>
+                    <p className="text-xs font-black text-slate-900 tabular-nums">{selectedSheet.valid.toLocaleString()}</p>
+                  </div>
+                  <div className="py-2 px-1">
+                    <p className="text-[9px] font-bold text-slate-400 uppercase">Rejected</p>
+                    <p className="text-xs font-black text-slate-900 tabular-nums">{selectedSheet.rejected.toLocaleString()}</p>
+                  </div>
+                  <div className="py-2 px-1">
+                    <p className="text-[9px] font-bold text-slate-400 uppercase">Total Cast</p>
+                    <p className={`text-xs font-black tabular-nums ${selectedSheet.overVoting ? 'text-red-600' : 'text-slate-900'}`}>
+                      {selectedSheet.totalCast.toLocaleString()}
+                    </p>
+                  </div>
+                  <div className="py-2 px-1">
+                    <p className="text-[9px] font-bold text-slate-400 uppercase">Album Max</p>
+                    <p className="text-xs font-black text-emerald-700 tabular-nums">
+                      {(selectedSheet.registeredVoters || 0).toLocaleString()}
+                    </p>
+                  </div>
+                </div>
+
+                {/* Tabs: Tally | Revision Diff | Audit History */}
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <div className="flex items-center bg-slate-100 p-0.5 rounded-lg">
+                    <button
+                      type="button"
+                      onClick={() => setDossierTab('tally')}
+                      className={`px-2 py-1 text-[10px] font-bold rounded-md border-0 cursor-pointer ${
+                        dossierTab === 'tally' ? 'bg-white text-slate-900 shadow-2xs' : 'bg-transparent text-slate-500'
+                      }`}
+                    >
+                      Vote Tally
+                    </button>
+                    {selectedSheet.isRevised && (
+                      <button
+                        type="button"
+                        onClick={() => setDossierTab('diff')}
+                        className={`px-2 py-1 text-[10px] font-bold rounded-md border-0 cursor-pointer ${
+                          dossierTab === 'diff' ? 'bg-white text-amber-800 shadow-2xs' : 'bg-transparent text-slate-500'
+                        }`}
+                      >
+                        Revision Diff
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => setDossierTab('history')}
+                      className={`px-2 py-1 text-[10px] font-bold rounded-md border-0 cursor-pointer ${
+                        dossierTab === 'history' ? 'bg-white text-slate-900 shadow-2xs' : 'bg-transparent text-slate-500'
+                      }`}
+                    >
+                      Audit ({selectedSheet.auditHistory?.length || 0})
+                    </button>
                   </div>
 
-                  {/* Station Title and Constituency */}
-                  <h3 className="text-xs font-black text-slate-800 leading-snug line-clamp-1">{ps.stationName}</h3>
-                  <p className="text-[10px] text-slate-400 mt-0.5">
-                    {ps.constituency} · {ps.region}
-                  </p>
+                  {dossierTab === 'tally' && (
+                    <button
+                      type="button"
+                      onClick={() => setShowZeroInDossier((p) => !p)}
+                      className="text-[10px] font-bold text-slate-500 hover:text-slate-800 border-0 bg-transparent cursor-pointer"
+                    >
+                      {showZeroInDossier ? 'Hide 0-vote rows' : `Show all ${candidates.length}`}
+                    </button>
+                  )}
+                </div>
 
-                  {/* Candidate Mini Share Breakdown with Photos */}
-                  {candidates.length > 0 && (
-                    <div className="grid grid-cols-2 gap-1.5 mt-3 pt-2.5 border-t border-slate-100">
-                      {candidates.map(c => {
-                        const count = ps.votes?.[c.code] || 0;
-                        const pct = ps.valid > 0 ? ((count / ps.valid) * 100).toFixed(1) : '0.0';
+                {/* Tab Content */}
+                {dossierTab === 'tally' && (
+                  <div className="border border-slate-200/80 rounded-xl overflow-hidden divide-y divide-slate-100 max-h-60 overflow-y-auto">
+                    {(() => {
+                      const rows = candidates
+                        .map((c: any, i: number) => ({
+                          ...c,
+                          pos: c.ballotPosition ?? i + 1,
+                          votes: selectedSheet.votes?.[c.code] || 0,
+                        }))
+                        .filter((r) => showZeroInDossier || r.votes > 0)
+                        .sort((a, b) => b.votes - a.votes || a.pos - b.pos);
+
+                      if (rows.length === 0) {
                         return (
-                          <div key={c.id} className="flex items-center justify-between p-1.5 rounded-lg bg-slate-50 border border-slate-100 text-[10px]">
-                            <div className="flex items-center gap-1.5 min-w-0">
-                              <CandidateAvatar candidate={c} size="xs" />
-                              <span className="font-bold text-slate-700 truncate">{c.shortName}</span>
-                            </div>
-                            <span className="font-extrabold text-slate-900 shrink-0 ml-1">{count.toLocaleString()}</span>
+                          <div className="py-6 text-center text-[11px] text-slate-400">
+                            All candidates have 0 votes. Click &quot;Show all {candidates.length}&quot; to inspect.
                           </div>
                         );
-                      })}
+                      }
+
+                      return rows.map((r) => {
+                        const pct = selectedSheet.valid > 0 ? ((r.votes / selectedSheet.valid) * 100).toFixed(1) : '0.0';
+                        const isFocus = isFocusCandidate(r);
+                        return (
+                          <div
+                            key={r.id}
+                            className={`px-3 py-1.5 flex items-center justify-between gap-2 text-[11px] ${
+                              isFocus ? 'bg-amber-50/90' : ''
+                            }`}
+                          >
+                            <div className="flex items-center gap-2 min-w-0">
+                              <span
+                                className={`font-mono text-[9px] font-bold w-5 shrink-0 text-center rounded ${
+                                  isFocus ? 'bg-amber-400 text-slate-950 font-black' : 'text-slate-400'
+                                }`}
+                              >
+                                {String(r.pos).padStart(2, '0')}
+                              </span>
+                              <CandidateAvatar candidate={r} size="xs" />
+                              <span className={`truncate ${isFocus ? 'font-black text-slate-950' : 'font-bold text-slate-800'}`}>
+                                {r.name}
+                              </span>
+                            </div>
+                            <div className="flex items-baseline gap-1.5 shrink-0 tabular-nums">
+                              <span className="font-extrabold text-slate-900">{r.votes.toLocaleString()}</span>
+                              <span className="text-[9px] text-slate-400 font-semibold">{pct}%</span>
+                            </div>
+                          </div>
+                        );
+                      });
+                    })()}
+                  </div>
+                )}
+
+                {dossierTab === 'diff' && (
+                  <div className="space-y-2">
+                    {selectedSheet.revisionReason && (
+                      <div className="p-2.5 bg-amber-50 border border-amber-200 rounded-xl text-[11px] text-amber-950">
+                        <span className="font-extrabold block text-[10px] text-amber-800 uppercase">Revision Reason</span>
+                        &quot;{selectedSheet.revisionReason}&quot;
+                      </div>
+                    )}
+                    <div className="border border-slate-200/80 rounded-xl overflow-hidden divide-y divide-slate-100 max-h-52 overflow-y-auto text-[11px]">
+                      {candidates
+                        .map((c: any) => {
+                          const prev = selectedSheet.beforeVotes?.[c.code] ?? 0;
+                          const curr = selectedSheet.votes?.[c.code] ?? 0;
+                          return { ...c, prev, curr, diff: curr - prev };
+                        })
+                        .filter((r) => r.diff !== 0)
+                        .map((r) => (
+                          <div key={r.id} className="px-3 py-1.5 flex items-center justify-between gap-2">
+                            <span className="font-bold text-slate-800 truncate">{r.name}</span>
+                            <div className="flex items-center gap-2 shrink-0 tabular-nums font-mono text-[10px]">
+                              <span className="text-slate-400">{r.prev}</span>
+                              <span className="text-slate-300">&rarr;</span>
+                              <span className="font-extrabold text-slate-900">{r.curr}</span>
+                              <span
+                                className={`px-1.5 py-0.5 rounded font-bold ${
+                                  r.diff > 0 ? 'bg-emerald-50 text-emerald-700' : 'bg-red-50 text-red-700'
+                                }`}
+                              >
+                                {r.diff > 0 ? `+${r.diff}` : r.diff}
+                              </span>
+                            </div>
+                          </div>
+                        ))}
                     </div>
-                  )}
-
-                  {/* Summary Totals Strip */}
-                  <div className="flex items-center justify-between text-[10px] bg-slate-50/80 px-2.5 py-1.5 rounded-xl border border-slate-100 mt-2.5">
-                    <span className="text-slate-500 font-medium">Valid: <strong className="text-emerald-700">{ps.valid.toLocaleString()}</strong></span>
-                    <span className="text-slate-500 font-medium">Rej: <strong className="text-red-600">{ps.rejected}</strong></span>
-                    <span className="text-slate-700 font-black">Cast: {ps.totalCast.toLocaleString()}</span>
                   </div>
-                </div>
+                )}
 
-                {/* Submitter & Footer */}
-                <div className="space-y-2 pt-2 border-t border-slate-100">
-                  <div className="flex items-center justify-between text-[9px] text-slate-400">
-                    <span>By: <strong className="text-slate-600">{ps.submittedBy}</strong></span>
-                    <span>{new Date(ps.submittedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
-                  </div>
-
-                  {/* Actions & Inspection Bar */}
-                  <div className="flex items-center gap-1.5 pt-1">
-                    <button
-                      onClick={() => setSelectedSheet(ps)}
-                      className="flex-1 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-[10px] rounded-lg transition-colors border-0 cursor-pointer flex items-center justify-center gap-1"
-                    >
-                      <Eye size={11} /> Inspect Dossier
-                    </button>
-
-                    {/* Show Supervisor Actions ONLY if user is Supervisor/Admin */}
-                    {isSupervisor && (
-                      <>
-                        {ps.isRevised && (
-                          <button
-                            onClick={() => setAuditSheet(ps)}
-                            className="px-2 py-1.5 bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-300 font-extrabold text-[10px] rounded-lg transition-colors cursor-pointer flex items-center gap-1"
-                            title="Audit Revision Diff"
-                          >
-                            <History size={11} />
-                          </button>
-                        )}
-                        {ps.status === 'PENDING' && approvalCheck.allowed && (
-                          <button
-                            onClick={() => updateStatus(ps.id, 'VERIFIED')}
-                            className="px-2.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[10px] rounded-lg transition-colors border-0 cursor-pointer flex items-center gap-1"
-                            title="Approve & Certify Statement"
-                          >
-                            <Check size={11} /> Approve
-                          </button>
-                        )}
-                        {ps.status === 'VERIFIED' && (
-                          <span className="px-2 py-1 bg-emerald-50 text-emerald-700 border border-emerald-200 text-[9px] font-extrabold rounded-md flex items-center gap-1">
-                            <CheckCircle2 size={10} /> Certified
-                          </span>
-                        )}
-                      </>
+                {dossierTab === 'history' && (
+                  <div className="border border-slate-200/80 rounded-xl overflow-hidden divide-y divide-slate-100 max-h-56 overflow-y-auto">
+                    {selectedSheet.auditHistory && selectedSheet.auditHistory.length > 0 ? (
+                      selectedSheet.auditHistory.map((h) => (
+                        <div key={h.id} className="px-3 py-2 text-[11px] space-y-0.5">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="font-bold text-slate-800">{h.action}</span>
+                            <span className="text-[9px] font-mono text-slate-400 shrink-0">{h.time}</span>
+                          </div>
+                          <p className="text-[10px] text-slate-500">
+                            By <strong>{h.user}</strong>
+                            {h.reason ? ` — ${h.reason}` : ''}
+                          </p>
+                        </div>
+                      ))
+                    ) : (
+                      <div className="py-6 text-center text-[11px] text-slate-400">No audit entries yet.</div>
                     )}
                   </div>
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      ) : (
-        /* COMPACT LEDGER TABLE VIEW */
-        <div className="bg-white border border-slate-100 rounded-xl shadow-2xs overflow-hidden">
-          <div className="overflow-x-auto">
-            <table className="w-full text-left">
-              <thead>
-                <tr className="bg-slate-50 border-b border-slate-100 text-[9px] font-extrabold text-slate-400 uppercase tracking-widest">
-                  <th className="px-4 py-3">Polling Station</th>
-                  <th className="px-4 py-3">Constituency / Region</th>
-                  <th className="px-4 py-3">Candidate Breakdown</th>
-                  <th className="px-4 py-3">Votes (Cast / Rej / Valid)</th>
-                  <th className="px-4 py-3">Submitted By</th>
-                  <th className="px-4 py-3">Status</th>
-                  <th className="px-4 py-3">Evidence</th>
-                  {/* ACTIONS COLUMN HEADER ONLY SHOWN IF SUPERVISOR */}
-                  {isSupervisor && <th className="px-4 py-3 text-right">Actions</th>}
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-50 text-[11px]">
-                {filtered.map(ps => {
-                  const approvalCheck = canApproveSubmission(userProfile, ps);
-                  return (
-                    <tr
-                      key={ps.id}
-                      onClick={() => setSelectedSheet(ps)}
-                      className="hover:bg-slate-50/80 transition-colors cursor-pointer group"
-                    >
-                      <td className="px-4 py-3 font-bold text-slate-800">
-                        {ps.stationName}
-                        <span className="block text-[9px] font-mono text-slate-400">{ps.stationCode}</span>
-                      </td>
+                )}
 
-                      <td className="px-4 py-3 text-slate-600">
-                        {ps.constituency}
-                        <span className="block text-[9px] text-slate-400">{ps.region}</span>
-                      </td>
+                {/* Supervisor Governance Panel */}
+                {isSupervisor && (
+                  <div className="p-3 bg-slate-50 border border-slate-200/80 rounded-xl space-y-2.5">
+                    <div className="flex items-center justify-between">
+                      <span className="text-[10px] font-extrabold text-slate-700 uppercase tracking-wider flex items-center gap-1">
+                        <ShieldCheck size={12} className="text-emerald-600" /> Supervisor Verification
+                      </span>
+                      <span className="text-[9px] text-slate-400 font-semibold">{userProfile?.name}</span>
+                    </div>
 
-                      {/* Candidate Mini Share */}
-                      <td className="px-4 py-3">
-                        <div className="flex items-center gap-2">
-                          {candidates.map(c => (
-                            <div key={c.id} className="flex items-center gap-1 bg-slate-50 px-1.5 py-0.5 rounded border border-slate-100 text-[10px]">
-                              <CandidateAvatar candidate={c} size="xs" />
-                              <span className="font-extrabold text-slate-700">{ps.votes?.[c.code] || 0}</span>
-                            </div>
-                          ))}
-                        </div>
-                      </td>
+                    {(() => {
+                      const check = canApproveSubmission(userProfile, selectedSheet);
+                      if (!check.allowed) {
+                        return (
+                          <div className="p-2 bg-amber-50 border border-amber-200 rounded-lg text-[10px] text-amber-900 flex items-start gap-1.5">
+                            <AlertTriangle size={12} className="shrink-0 text-amber-600 mt-0.5" />
+                            <span>{check.reason}</span>
+                          </div>
+                        );
+                      }
 
-                      <td className="px-4 py-3 font-bold text-slate-800">
-                        <span>{ps.totalCast.toLocaleString()}</span>
-                        <span className="text-[9px] font-normal text-slate-400 block">
-                          Rej: {ps.rejected} · Valid: {ps.valid.toLocaleString()}
-                        </span>
-                      </td>
-
-                      <td className="px-4 py-3 text-slate-600">
-                        {ps.submittedBy}
-                        <span className="block text-[9px] text-slate-400">
-                          {new Date(ps.submittedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-                        </span>
-                      </td>
-
-                      <td className="px-4 py-3 space-y-1">
-                        <span className={`inline-block px-2 py-0.5 text-[9px] font-extrabold rounded-full border ${
-                          ps.status === 'VERIFIED' ? 'bg-emerald-50 text-emerald-700 border-emerald-200' :
-                          ps.status === 'REJECTED' ? 'bg-red-50 text-red-700 border-red-200' : 'bg-amber-50 text-amber-700 border-amber-200'
-                        }`}>
-                          {ps.status}
-                        </span>
-                        {ps.isRevised && (
-                          <span className="block text-[8px] font-extrabold text-amber-800 bg-amber-100 px-1.5 py-0.2 rounded border border-amber-300">
-                            REVISED
-                          </span>
-                        )}
-                      </td>
-
-                      <td className="px-4 py-3">
-                        {ps.images && ps.images.length > 0 ? (
-                          <span className="text-[10px] text-blue-600 font-bold flex items-center gap-1">
-                            <ImageIcon size={11} /> Photo ({ps.images.length})
-                          </span>
-                        ) : (
-                          <span className="text-[10px] text-slate-400 italic">None</span>
-                        )}
-                      </td>
-
-                      {/* ACTIONS COLUMN CELLS ONLY SHOWN IF SUPERVISOR */}
-                      {isSupervisor && (
-                        <td className="px-4 py-3 text-right" onClick={e => e.stopPropagation()}>
-                          <div className="flex items-center justify-end gap-1">
-                            {ps.isRevised && (
+                      return (
+                        <>
+                          <input
+                            value={supervisorNotes}
+                            onChange={(e) => setSupervisorNotes(e.target.value)}
+                            placeholder="Optional verification notes (e.g., Photo matches tally)"
+                            className="w-full h-8 px-2.5 bg-white border border-slate-200 rounded-lg text-[11px] text-slate-700 focus:outline-none focus:ring-1 focus:ring-emerald-600/30"
+                          />
+                          <div className="flex items-center gap-2">
+                            {selectedSheet.status !== 'REJECTED' && (
                               <button
-                                onClick={() => setAuditSheet(ps)}
-                                className="px-2 py-1 rounded bg-amber-50 border border-amber-200 text-amber-800 text-[10px] font-bold hover:bg-amber-100 transition-colors cursor-pointer"
-                                title="Compare Revision Diff"
+                                type="button"
+                                disabled={processingDecision}
+                                onClick={() => handleSupervisorDecision(selectedSheet.id, 'REJECTED')}
+                                className="flex-1 py-1.5 bg-white hover:bg-red-50 text-red-700 border border-red-200 font-bold text-[11px] rounded-lg cursor-pointer flex items-center justify-center gap-1 disabled:opacity-40"
                               >
-                                <History size={11} />
+                                <XCircle size={12} /> Reject
                               </button>
                             )}
-
-                            {ps.status === 'PENDING' && (
-                              approvalCheck.allowed ? (
-                                <>
-                                  <button
-                                    onClick={() => updateStatus(ps.id, 'VERIFIED')}
-                                    title="Verify & Approve Statement"
-                                    className="p-1.5 rounded bg-emerald-50 text-emerald-700 hover:bg-emerald-100 transition-colors cursor-pointer border border-emerald-200"
-                                  >
-                                    <Check size={12} />
-                                  </button>
-                                  <button
-                                    onClick={() => updateStatus(ps.id, 'REJECTED')}
-                                    title="Reject Statement"
-                                    className="p-1.5 rounded bg-red-50 text-red-700 hover:bg-red-100 transition-colors cursor-pointer border border-red-200"
-                                  >
-                                    <X size={12} />
-                                  </button>
-                                </>
-                              ) : (
-                                <span className="text-[8px] font-bold text-amber-700 bg-amber-50 border border-amber-200 px-1.5 py-0.5 rounded">
-                                  Self
-                                </span>
-                              )
+                            {selectedSheet.status !== 'VERIFIED' && (
+                              <button
+                                type="button"
+                                disabled={processingDecision}
+                                onClick={() => handleSupervisorDecision(selectedSheet.id, 'VERIFIED')}
+                                className="flex-[1.5] py-1.5 bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-[11px] rounded-lg border-0 cursor-pointer flex items-center justify-center gap-1 disabled:opacity-40"
+                              >
+                                <CheckCircle2 size={12} /> Verify &amp; Lock
+                              </button>
                             )}
-
-                            {ps.status === 'VERIFIED' && (
-                              <span className="text-[9px] font-extrabold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full flex items-center gap-1">
-                                <CheckCircle2 size={10} /> Certified
-                              </span>
-                            )}
-
-                            {ps.status === 'REJECTED' && (
-                              <span className="text-[9px] font-extrabold text-red-700 bg-red-50 border border-red-200 px-2 py-0.5 rounded-full flex items-center gap-1">
-                                <XCircle size={10} /> Rejected
-                              </span>
-                            )}
-
-                            <button
-                              onClick={() => setSelectedSheet(ps)}
-                              className="p-1 text-slate-400 hover:text-slate-700 border-0 bg-transparent cursor-pointer"
-                              title="Inspect Dossier"
-                            >
-                              <ChevronRight size={14} />
-                            </button>
                           </div>
-                        </td>
-                      )}
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
+                        </>
+                      );
+                    })()}
+                  </div>
+                )}
+              </div>
+            </div>
+
+            {/* Footer */}
+            <div className="px-4 py-2.5 bg-slate-50 border-t border-slate-100 flex items-center justify-between shrink-0">
+              <span className="text-[10px] text-slate-400 flex items-center gap-1">
+                <MapPin size={10} /> {selectedSheet.region}
+              </span>
+              <button
+                type="button"
+                onClick={() => setSelectedSheet(null)}
+                className="px-3.5 py-1.5 bg-slate-900 hover:bg-slate-800 text-white font-bold text-[11px] rounded-lg border-0 cursor-pointer"
+              >
+                Close
+              </button>
+            </div>
           </div>
         </div>
       )}

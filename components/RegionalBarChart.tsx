@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import {
   ResponsiveContainer,
   BarChart,
@@ -9,263 +9,387 @@ import {
   YAxis,
   CartesianGrid,
   Tooltip,
-  Legend
+  Cell,
+  ReferenceLine,
+  LabelList,
 } from 'recharts';
-import { Candidate } from '../lib/events';
-import { RegionResult } from '../app/(pages)/regions/page';
-import { Layers, BarChart2, AlignLeft, BarChart3, Globe } from 'lucide-react';
-import { CandidateAvatar } from './NationalPieChart';
+import { ArrowUpDown, TrendingUp, Users, BarChart3 } from 'lucide-react';
 
-interface Props {
-  regions: RegionResult[];
-  candidates: Candidate[];
-  selectedRegionId: string | number | null;
-  onSelectRegion: (id: any) => void;
+export interface RegionalComparisonRow {
+  id: string;
+  code: string;
+  name: string;
+  status: string;
+  stations: number;
+  stationsReported: number;
+  maxVoters: number;
+  validVotes: number;
+  uncountedVoters: number;
+  turnoutPct: number;
+  focusVotes: number;
+  focusShare: number;
+  focusRank: number | null;
+  opponentName: string;
+  opponentVotes: number;
+  opponentShare: number;
+  margin: number;
+  shareDiff: number;
+  hasVotes: boolean;
 }
 
+interface Props {
+  rows: RegionalComparisonRow[];
+  opponentLabel: string;
+  selectedRegionId: string | null;
+  onSelectRegion: (id: string) => void;
+}
+
+type ChartMode = 'margin' | 'headToHead' | 'album';
+
 export default function RegionalBarChart({
-  regions,
-  candidates,
+  rows,
+  opponentLabel,
   selectedRegionId,
-  onSelectRegion
+  onSelectRegion,
 }: Props) {
-  const [chartType, setChartType] = useState<'stacked' | 'grouped'>('stacked');
-  const [layout, setLayout] = useState<'horizontal' | 'vertical'>('horizontal');
-  const [hoveredCandidateId, setHoveredCandidateId] = useState<string | null>(null);
+  const [mode, setMode] = useState<ChartMode>('margin');
+  const [sortByMetric, setSortByMetric] = useState(true);
+  const [isMobile, setIsMobile] = useState(false);
   const [mounted, setMounted] = useState(false);
 
   useEffect(() => {
     setMounted(true);
+    const check = () => setIsMobile(window.innerWidth < 640);
+    check();
+    window.addEventListener('resize', check);
+    return () => window.removeEventListener('resize', check);
   }, []);
 
-  if (!mounted) {
+  const anyVotes = useMemo(() => rows.some((r) => r.hasVotes), [rows]);
+
+  // If no votes yet, default to album view automatically
+  const activeMode: ChartMode = !anyVotes && mode !== 'album' ? 'album' : mode;
+
+  const chartData = useMemo(() => {
+    const list = rows.map((r) => ({
+      ...r,
+      label: isMobile ? r.code : r.name,
+      marginLabel: r.hasVotes ? (r.margin > 0 ? `+${r.margin}` : `${r.margin}`) : '—',
+    }));
+
+    if (sortByMetric) {
+      if (activeMode === 'margin') {
+        list.sort((a, b) => {
+          if (a.hasVotes !== b.hasVotes) return a.hasVotes ? -1 : 1;
+          return b.margin - a.margin || b.focusVotes - a.focusVotes;
+        });
+      } else if (activeMode === 'headToHead') {
+        list.sort((a, b) => b.focusVotes - a.focusVotes || b.maxVoters - a.maxVoters);
+      } else {
+        list.sort((a, b) => b.maxVoters - a.maxVoters);
+      }
+    } else {
+      list.sort((a, b) => a.name.localeCompare(b.name));
+    }
+
+    return list;
+  }, [rows, isMobile, sortByMetric, activeMode]);
+
+  const maxAbsMargin = useMemo(() => {
+    const m = Math.max(10, ...chartData.map((r) => Math.abs(r.margin)));
+    return Math.ceil(m * 1.2);
+  }, [chartData]);
+
+  const chartHeight = Math.max(360, chartData.length * (activeMode === 'headToHead' ? 36 : 30));
+
+  const CustomTooltip = ({
+    active,
+    payload,
+  }: {
+    active?: boolean;
+    payload?: Array<{ payload: (typeof chartData)[number] }>;
+  }) => {
+    if (!active || !payload || !payload.length) return null;
+    const d = payload[0].payload;
     return (
-      <div className="bg-slate-900 rounded-2xl border border-slate-800 p-5 shadow-lg relative min-h-[350px] flex items-center justify-center">
-        <div className="w-12 h-12 rounded-full border-4 border-slate-800 border-t-emerald-500 animate-spin" />
+      <div className="bg-slate-950/95 text-white border border-slate-800 rounded-xl px-3 py-2.5 shadow-2xl min-w-[210px] pointer-events-none text-[11px] tabular-nums">
+        <div className="flex items-center justify-between gap-2 pb-1.5 mb-1.5 border-b border-slate-800">
+          <div>
+            <p className="font-bold text-white leading-tight">{d.name}</p>
+            <p className="text-[10px] text-slate-400">
+              {d.stationsReported}/{d.stations} centres · {d.maxVoters.toLocaleString()} album
+            </p>
+          </div>
+          <span className="font-mono text-[10px] font-bold px-1.5 py-0.5 rounded bg-white/10 text-amber-300">
+            {d.code}
+          </span>
+        </div>
+
+        <div className="space-y-1">
+          <div className="flex justify-between gap-3">
+            <span className="text-amber-300 font-semibold">#8 Nii Tan</span>
+            <span className="font-bold text-white">
+              {d.focusVotes.toLocaleString()} ({d.focusShare}%)
+            </span>
+          </div>
+          <div className="flex justify-between gap-3">
+            <span className="text-slate-400 truncate max-w-[125px]">{d.opponentName || opponentLabel}</span>
+            <span className="font-semibold text-slate-200">
+              {d.opponentVotes.toLocaleString()} ({d.opponentShare}%)
+            </span>
+          </div>
+          <div className="flex justify-between gap-3 pt-1 border-t border-slate-800">
+            <span className="text-slate-400">Net Margin</span>
+            <span
+              className={`font-black ${
+                !d.hasVotes
+                  ? 'text-slate-400'
+                  : d.margin > 0
+                  ? 'text-emerald-400'
+                  : d.margin < 0
+                  ? 'text-red-400'
+                  : 'text-slate-200'
+              }`}
+            >
+              {d.hasVotes ? `${d.margin > 0 ? `+${d.margin}` : d.margin} (${d.shareDiff > 0 ? `+${d.shareDiff}` : d.shareDiff} pts)` : 'Pending'}
+            </span>
+          </div>
+          <div className="flex justify-between gap-3">
+            <span className="text-slate-400">Turnout / Remaining</span>
+            <span className="text-slate-300">
+              {d.turnoutPct}% · {d.uncountedVoters.toLocaleString()} left
+            </span>
+          </div>
+        </div>
       </div>
     );
-  }
-
-  // Map data to Recharts format
-  const chartData = regions.map(r => {
-    const data: any = {
-      id: r.id,
-      name: r.name,
-      status: r.status,
-      reportedPct: r.stations > 0 ? Math.round((r.stationsReported / r.stations) * 100) : 0,
-    };
-    candidates.forEach(c => {
-      data[c.id] = r.votesPct[c.id] ?? 0;
-    });
-    return data;
-  });
-
-  // Custom tooltip
-  const CustomTooltip = ({ active, payload }: any) => {
-    if (active && payload && payload.length) {
-      const data = payload[0].payload;
-      
-      // Find leading candidate
-      let leadingCandidate: Candidate | null = null;
-      let maxPct = -1;
-      candidates.forEach(c => {
-        const pct = data[c.id] || 0;
-        if (pct > maxPct) {
-          maxPct = pct;
-          leadingCandidate = c;
-        }
-      });
-
-      return (
-        <div className="relative z-[99999] bg-slate-900/95 border-2 border-slate-700/80 p-3.5 rounded-2xl shadow-[0_20px_50px_rgba(0,0,0,0.9)] backdrop-blur-md text-white min-w-[220px] pointer-events-none transition-all duration-150">
-          <div className="flex items-center justify-between border-b border-slate-800 pb-2 mb-2">
-            <div>
-              <p className="text-xs font-black text-white">{data.name}</p>
-              <p className="text-[9px] text-slate-400 mt-0.5">{data.status} · {data.reportedPct}% reported</p>
-            </div>
-            <span className={`w-2 h-2 rounded-full ${
-              data.status === 'Certified' ? 'bg-emerald-500' : data.status === 'Collating' ? 'bg-blue-500 animate-pulse' : 'bg-amber-400'
-            }`} />
-          </div>
-          <div className="space-y-1.5">
-            {candidates.map(c => {
-              const val = data[c.id] || 0;
-              const isLead = leadingCandidate?.id === c.id;
-              return (
-                <div key={c.id} className="flex items-center justify-between gap-4">
-                  <div className="flex items-center gap-1.5">
-                    <span className="w-2 h-2 rounded-full" style={{ backgroundColor: c.colorHex }} />
-                    <span className={`text-[10px] font-bold ${isLead ? 'text-white' : 'text-slate-300'}`}>{c.name}</span>
-                  </div>
-                  <span className={`text-xs font-black ${isLead ? c.textClass : 'text-white'}`}>
-                    {val.toFixed(1)}%
-                  </span>
-                </div>
-              );
-            })}
-          </div>
-          {leadingCandidate && (
-            <div className="mt-2.5 pt-2 border-t border-slate-800 flex items-center justify-between text-[10px]">
-              <span className="text-slate-400">Leader:</span>
-              <span className={`font-black ${(leadingCandidate as Candidate).textClass}`}>{(leadingCandidate as Candidate).shortName}</span>
-            </div>
-          )}
-        </div>
-      );
-    }
-    return null;
   };
 
-  const handleBarClick = (data: any) => {
-    if (!data) return;
-    const regionId = data.id || data.payload?.id;
-    if (regionId) {
-      onSelectRegion(selectedRegionId === regionId ? null : regionId);
-    }
+  const handleBarClick = (state: unknown) => {
+    const s = state as { activePayload?: Array<{ payload?: { id?: string } }> } | null;
+    const id = s?.activePayload?.[0]?.payload?.id;
+    if (id) onSelectRegion(id);
   };
 
   return (
-    <div className="bg-slate-900 rounded-2xl border border-slate-800 p-5 shadow-lg relative text-white">
-      {/* Background glow */}
-      <div className="absolute top-0 right-0 w-96 h-96 bg-emerald-500/5 rounded-full blur-3xl pointer-events-none" />
-
-      {/* Header controls */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6 relative z-10">
+    <div className="bg-white rounded-xl border border-slate-200/80 overflow-hidden">
+      {/* Header */}
+      <div className="px-4 py-3 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
         <div>
-          <div className="flex items-center gap-2">
-            <span className="inline-block w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-            <p className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Regional Share Diagram</p>
-          </div>
-          <h2 className="text-base font-black text-white mt-0.5 flex items-center gap-2">
-            <Globe size={16} className="text-emerald-500" />
-            Regional Collation Breakdown
+          <h2 className="text-xs sm:text-sm font-bold text-slate-900">
+            {activeMode === 'margin'
+              ? `Net Vote Margin (+/-): #8 Nii Tan vs. ${opponentLabel}`
+              : activeMode === 'headToHead'
+              ? `Head-to-Head Votes: #8 Nii Tan vs. ${opponentLabel}`
+              : 'Counted Votes vs. Remaining Album by Region'}
           </h2>
+          <p className="text-[11px] text-slate-500 mt-0.5">
+            {activeMode === 'margin'
+              ? 'Right (green) = #8 ahead · Left (red) = #8 trailing · Tap any bar to open centres'
+              : activeMode === 'headToHead'
+              ? 'Exact votes side-by-side across all 16 regions'
+              : 'Total delegate capacity per region showing counted votes vs remaining pool'}
+          </p>
         </div>
 
-        {/* Chart Configuration Toggles */}
-        <div className="flex flex-wrap items-center gap-3">
-          {/* Type Toggle: Stacked vs Grouped */}
-          <div className="flex items-center bg-slate-800/80 p-1 rounded-xl border border-slate-700">
-            <button
-              onClick={() => setChartType('stacked')}
-              className={`p-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
-                chartType === 'stacked' ? 'bg-slate-700 text-white shadow-sm' : 'text-slate-400 hover:text-white'
-              }`}
-              title="Stacked Share"
-            >
-              <Layers size={13} />
-              <span className="hidden sm:inline text-[10px]">Stacked</span>
-            </button>
-            <button
-              onClick={() => setChartType('grouped')}
-              className={`p-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
-                chartType === 'grouped' ? 'bg-slate-700 text-white shadow-sm' : 'text-slate-400 hover:text-white'
-              }`}
-              title="Grouped Comparison"
-            >
-              <BarChart2 size={13} />
-              <span className="hidden sm:inline text-[10px]">Grouped</span>
-            </button>
-          </div>
-
-          {/* Orientation Toggle: Horizontal vs Vertical */}
-          <div className="flex items-center bg-slate-800/80 p-1 rounded-xl border border-slate-700">
-            <button
-              onClick={() => setLayout('horizontal')}
-              className={`p-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
-                layout === 'horizontal' ? 'bg-slate-700 text-white shadow-sm' : 'text-slate-400 hover:text-white'
-              }`}
-              title="Horizontal Layout"
-            >
-              <AlignLeft size={13} />
-              <span className="hidden sm:inline text-[10px]">Horizontal</span>
-            </button>
-            <button
-              onClick={() => setLayout('vertical')}
-              className={`p-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
-                layout === 'vertical' ? 'bg-slate-700 text-white shadow-sm' : 'text-slate-400 hover:text-white'
-              }`}
-              title="Vertical Layout"
-            >
-              <BarChart3 size={13} />
-              <span className="hidden sm:inline text-[10px]">Vertical</span>
-            </button>
-          </div>
-        </div>
-      </div>
-
-      {/* Main Chart Container */}
-      <div className="relative z-10 w-full" style={{ minHeight: '380px' }}>
-        <ResponsiveContainer width="100%" height={layout === 'horizontal' ? Math.max(380, chartData.length * 45) : 380}>
-          <BarChart
-            data={chartData}
-            layout={layout === 'horizontal' ? 'vertical' : 'horizontal'}
-            margin={{ top: 10, right: 10, left: layout === 'horizontal' ? 10 : 0, bottom: 5 }}
-            onClick={(state: any) => {
-              if (state && state.activePayload && state.activePayload.length) {
-                handleBarClick(state.activePayload[0].payload);
-              }
-            }}
-          >
-            <CartesianGrid stroke="#1e293b" strokeDasharray="3 3" horizontal={layout === 'vertical'} vertical={layout === 'horizontal'} />
-            
-            {layout === 'horizontal' ? (
-              <>
-                <XAxis type="number" domain={[0, chartType === 'stacked' ? 100 : 'auto']} stroke="#64748b" tickFormatter={(v) => `${v}%`} fontSize={10} />
-                <YAxis type="category" dataKey="name" stroke="#64748b" width={110} tickLine={false} fontSize={10} />
-              </>
-            ) : (
-              <>
-                <XAxis type="category" dataKey="name" stroke="#64748b" tickLine={false} fontSize={10} />
-                <YAxis type="number" domain={[0, chartType === 'stacked' ? 100 : 'auto']} stroke="#64748b" tickFormatter={(v) => `${v}%`} fontSize={10} />
-              </>
-            )}
-
-            <Tooltip wrapperStyle={{ zIndex: 99999, outline: 'none' }} content={<CustomTooltip />} cursor={{ fill: '#334155', opacity: 0.15 }} />
-
-            {candidates.map((c) => (
-              <Bar
-                key={c.id}
-                dataKey={c.id}
-                name={c.shortName}
-                fill={c.colorHex}
-                stackId={chartType === 'stacked' ? 'a' : undefined}
-                radius={chartType === 'stacked' ? 0 : (layout === 'horizontal' ? [0, 4, 4, 0] : [4, 4, 0, 0])}
-                opacity={hoveredCandidateId === null || hoveredCandidateId === c.id ? 1 : 0.25}
-                className="transition-all duration-300 cursor-pointer"
-              />
+        <div className="flex items-center gap-1.5 flex-wrap">
+          <div className="inline-flex bg-slate-100 p-0.5 rounded-lg">
+            {(
+              [
+                { key: 'margin', label: 'Margin (+/-)', icon: TrendingUp },
+                { key: 'headToHead', label: 'Head-to-Head', icon: BarChart3 },
+                { key: 'album', label: 'Album & Left', icon: Users },
+              ] as const
+            ).map(({ key, label, icon: Icon }) => (
+              <button
+                key={key}
+                type="button"
+                disabled={!anyVotes && key !== 'album'}
+                onClick={() => setMode(key)}
+                className={`px-2.5 py-1 rounded-md text-[11px] font-semibold inline-flex items-center gap-1 transition-all cursor-pointer disabled:opacity-40 ${
+                  activeMode === key
+                    ? 'bg-white text-slate-900 shadow-2xs'
+                    : 'text-slate-500 hover:text-slate-800'
+                }`}
+              >
+                <Icon size={11} />
+                <span>{label}</span>
+              </button>
             ))}
-          </BarChart>
-        </ResponsiveContainer>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setSortByMetric((v) => !v)}
+            className="px-2.5 py-1 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-[11px] font-semibold text-slate-700 inline-flex items-center gap-1 cursor-pointer"
+          >
+            <ArrowUpDown size={11} />
+            <span>{sortByMetric ? 'Ranked' : 'A–Z'}</span>
+          </button>
+        </div>
       </div>
 
-      {/* Legend with interactive hover */}
-      <div className="mt-4 pt-4 border-t border-slate-800 flex flex-wrap justify-center gap-6 relative z-10">
-        {candidates.map((c) => {
-          const isHovered = hoveredCandidateId === c.id;
-          return (
-            <div
-              key={c.id}
-              className={`flex items-center gap-2 cursor-pointer transition-all duration-200 ${
-                hoveredCandidateId && !isHovered ? 'opacity-40 scale-95' : 'opacity-100 scale-100'
-              }`}
-              onMouseEnter={() => setHoveredCandidateId(c.id)}
-              onMouseLeave={() => setHoveredCandidateId(null)}
-            >
-              <CandidateAvatar candidate={c} size="sm" />
-              <div className="text-left">
-                <p className={`text-[11px] font-extrabold ${c.textClass.replace('text-', 'text-')}`}>{c.shortName}</p>
-                <p className="text-[9px] text-slate-500 font-medium leading-none">{c.code}</p>
-              </div>
-              <span className="w-2.5 h-2.5 rounded-full border border-slate-850" style={{ backgroundColor: c.colorHex }} />
-            </div>
-          );
-        })}
+      {/* Chart Canvas */}
+      <div className="px-2 py-3 sm:px-4">
+        {!mounted ? (
+          <div className="h-[360px] flex items-center justify-center">
+            <div className="w-6 h-6 rounded-full border-2 border-slate-200 border-t-slate-900 animate-spin" />
+          </div>
+        ) : (
+          <div className="w-full" style={{ height: chartHeight }}>
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart
+                data={chartData}
+                layout="vertical"
+                margin={{ top: 6, right: isMobile ? 32 : 44, left: 4, bottom: 6 }}
+                barCategoryGap={activeMode === 'headToHead' ? '20%' : '26%'}
+                onClick={handleBarClick}
+              >
+                <CartesianGrid stroke="#f1f5f9" strokeDasharray="3 3" horizontal={false} />
+                <XAxis
+                  type="number"
+                  domain={activeMode === 'margin' ? [-maxAbsMargin, maxAbsMargin] : [0, 'auto']}
+                  tickFormatter={(v) => (activeMode === 'margin' && v > 0 ? `+${v}` : `${v}`)}
+                  tick={{ fill: '#64748b', fontSize: 10, fontWeight: 600 }}
+                  axisLine={{ stroke: '#e2e8f0' }}
+                  tickLine={false}
+                />
+                <YAxis
+                  type="category"
+                  dataKey="label"
+                  width={isMobile ? 42 : 108}
+                  tick={{ fill: '#1e293b', fontSize: isMobile ? 10 : 11, fontWeight: 700 }}
+                  axisLine={false}
+                  tickLine={false}
+                />
+                <Tooltip cursor={{ fill: '#f8fafc' }} content={<CustomTooltip />} />
+
+                {activeMode === 'margin' && (
+                  <>
+                    <ReferenceLine x={0} stroke="#334155" strokeWidth={1.5} />
+                    <Bar dataKey="margin" name="Net Margin" radius={[4, 4, 4, 4]} className="cursor-pointer">
+                      {chartData.map((entry) => (
+                        <Cell
+                          key={`m-${entry.id}`}
+                          fill={
+                            !entry.hasVotes
+                              ? '#cbd5e1'
+                              : entry.margin > 0
+                              ? selectedRegionId === entry.id
+                                ? '#047857'
+                                : '#10b981'
+                              : entry.margin < 0
+                              ? '#ef4444'
+                              : '#94a3b8'
+                          }
+                        />
+                      ))}
+                      <LabelList
+                        dataKey="marginLabel"
+                        position="right"
+                        style={{ fill: '#334155', fontSize: 10, fontWeight: 700 }}
+                      />
+                    </Bar>
+                  </>
+                )}
+
+                {activeMode === 'headToHead' && (
+                  <>
+                    <Bar
+                      dataKey="focusVotes"
+                      name="#8 Nii Tan"
+                      fill="#d97706"
+                      radius={[0, 4, 4, 0]}
+                      className="cursor-pointer"
+                    >
+                      <LabelList
+                        dataKey="focusVotes"
+                        position="right"
+                        formatter={(v: unknown) => (Number(v) > 0 ? Number(v).toLocaleString() : '')}
+                        style={{ fill: '#92400e', fontSize: 10, fontWeight: 700 }}
+                      />
+                    </Bar>
+                    <Bar
+                      dataKey="opponentVotes"
+                      name={opponentLabel}
+                      fill="#64748b"
+                      radius={[0, 4, 4, 0]}
+                      className="cursor-pointer"
+                    >
+                      <LabelList
+                        dataKey="opponentVotes"
+                        position="right"
+                        formatter={(v: unknown) => (Number(v) > 0 ? Number(v).toLocaleString() : '')}
+                        style={{ fill: '#64748b', fontSize: 9, fontWeight: 600 }}
+                      />
+                    </Bar>
+                  </>
+                )}
+
+                {activeMode === 'album' && (
+                  <>
+                    <Bar
+                      dataKey="validVotes"
+                      stackId="album"
+                      name="Votes Counted"
+                      fill="#059669"
+                      radius={[4, 0, 0, 4]}
+                      className="cursor-pointer"
+                    />
+                    <Bar
+                      dataKey="uncountedVoters"
+                      stackId="album"
+                      name="Remaining Album"
+                      fill="#dbeafe"
+                      radius={[0, 4, 4, 0]}
+                      className="cursor-pointer"
+                    >
+                      <LabelList
+                        dataKey="maxVoters"
+                        position="right"
+                        formatter={(v: unknown) => Number(v).toLocaleString()}
+                        style={{ fill: '#475569', fontSize: 10, fontWeight: 700 }}
+                      />
+                    </Bar>
+                  </>
+                )}
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+        )}
       </div>
 
-      {/* Helper text */}
-      <div className="text-center text-[10px] text-slate-500 font-medium mt-3">
-        💡 Tip: Hover over the legend to isolate a candidate. Click on a bar to view constituency-level breakdown.
+      {/* Legend Footer */}
+      <div className="px-4 py-2.5 bg-slate-50/70 border-t border-slate-100 flex items-center justify-between gap-2 flex-wrap text-[11px] text-slate-500">
+        {activeMode === 'margin' ? (
+          <div className="flex items-center gap-3">
+            <span className="inline-flex items-center gap-1.5">
+              <span className="w-2.5 h-2.5 rounded-xs bg-emerald-500" /> #8 Nii Tan Ahead
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="w-2.5 h-2.5 rounded-xs bg-red-500" /> Trailing {opponentLabel}
+            </span>
+          </div>
+        ) : activeMode === 'headToHead' ? (
+          <div className="flex items-center gap-3">
+            <span className="inline-flex items-center gap-1.5">
+              <span className="w-2.5 h-2.5 rounded-xs bg-amber-600" /> #8 Nii Tan
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="w-2.5 h-2.5 rounded-xs bg-slate-500" /> {opponentLabel}
+            </span>
+          </div>
+        ) : (
+          <div className="flex items-center gap-3">
+            <span className="inline-flex items-center gap-1.5">
+              <span className="w-2.5 h-2.5 rounded-xs bg-emerald-600" /> Votes Counted
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="w-2.5 h-2.5 rounded-xs bg-blue-100 border border-blue-200" /> Album Remaining
+            </span>
+          </div>
+        )}
+        <span className="text-[10px] text-slate-400">Click any bar to inspect centre tallies</span>
       </div>
     </div>
   );

@@ -11,7 +11,7 @@ export async function POST(request: Request) {
     }
 
     // 1. Hash the password natively using SHA-256 Web Crypto
-    const pinHash = await hashPassword(password);
+    const passwordHash = await hashPassword(password);
 
     // 2. Create or update the user in the Prisma database directly
     const dbUser = await prisma.user.upsert({
@@ -20,7 +20,7 @@ export async function POST(request: Request) {
         name,
         role,
         customId,
-        pinHash,
+        passwordHash,
         status: 'Active',
       },
       create: {
@@ -28,7 +28,7 @@ export async function POST(request: Request) {
         name,
         role,
         customId,
-        pinHash,
+        passwordHash,
         status: 'Active',
       }
     });

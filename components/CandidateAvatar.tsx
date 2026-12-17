@@ -1,7 +1,7 @@
 'use client';
 
-import React, { useState } from 'react';
-import { resolveCandidatePhotoUrl } from '../lib/candidate-photo';
+import React, { useState, useEffect } from 'react';
+import { pickPreferredPhotoUrl } from '../lib/candidate-photo';
 
 export interface CandidateAvatarProps {
   candidate?: {
@@ -23,7 +23,16 @@ export function CandidateAvatar({
   size = 'md',
   className = '',
 }: CandidateAvatarProps) {
+  const photoSrc = candidate
+    ? pickPreferredPhotoUrl(candidate.photoUrl, candidate.photoPath)
+    : '';
+
   const [imgError, setImgError] = useState(false);
+
+  // Reset error flag whenever the resolved photo URL updates (e.g. fresh Supabase upload)
+  useEffect(() => {
+    setImgError(false);
+  }, [photoSrc]);
 
   if (!candidate) {
     return (
@@ -41,16 +50,13 @@ export function CandidateAvatar({
     xl: 'w-16 h-16 text-sm',
   };
 
-  const rawSrc = candidate.photoUrl || candidate.photoPath || null;
-  const photoSrc = resolveCandidatePhotoUrl(rawSrc);
-
   if (photoSrc && !imgError) {
     return (
       <div className={`relative ${dimMap[size]} rounded-full overflow-hidden border-2 border-slate-700/60 shrink-0 shadow-sm bg-slate-800 flex items-center justify-center ${className}`}>
         <img
           src={photoSrc}
           alt={candidate.name || candidate.code || 'Candidate'}
-          className="w-full h-full object-cover"
+          className="w-full h-full object-cover object-top"
           onError={() => setImgError(true)}
         />
       </div>

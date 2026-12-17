@@ -17,9 +17,14 @@ import {
   UserCheck,
   X,
   Settings,
-  Lock
+  Lock,
+  CalendarDays,
+  MapPin,
+  Sliders,
 } from 'lucide-react';
 import { ROLE_LABELS, canAccessSetup, isSuperAdmin, canAccessVerification, canAccessAuditTrail } from '../lib/rbac';
+import { FOCUS_CANDIDATE, getFocusCandidatePhotoUrl } from '../lib/focusCandidate';
+import { useEvent } from '../lib/EventContext';
 
 interface SidebarProps {
   isCollapsed: boolean;
@@ -31,6 +36,8 @@ interface SidebarProps {
 function Sidebar({ isCollapsed, setIsCollapsed, isMobileOpen, onCloseMobile }: SidebarProps) {
   const pathname = usePathname();
   const router = useRouter();
+  const { selectedEvent } = useEvent();
+  const focusPhotoUrl = getFocusCandidatePhotoUrl(selectedEvent?.candidates);
   const [profile, setProfile] = useState<{ name: string; role: string; email: string } | null>(null);
 
   const [pendingIncidentsCount, setPendingIncidentsCount] = useState<number>(0);
@@ -89,11 +96,11 @@ function Sidebar({ isCollapsed, setIsCollapsed, isMobileOpen, onCloseMobile }: S
   };
 
   const menuItems = [
-    { href: '/', label: 'Dashboard', icon: LayoutDashboard },
+    { href: '/', label: 'Overview', icon: LayoutDashboard },
     { href: '/pink-sheets', label: 'Pink Sheets', icon: FileText },
     { href: '/verification', label: 'Verification', icon: ShieldCheck },
-    { href: '/regions', label: 'Regional Collation', icon: Globe },
-    { href: '/agents', label: 'Polling Observers', icon: Users },
+    { href: '/regions', label: 'Regional Map', icon: Globe },
+    { href: '/agents', label: 'Team Nii Tan', icon: Users },
     {
       href: '/incidents',
       label: 'Incidents & Flags',
@@ -104,11 +111,16 @@ function Sidebar({ isCollapsed, setIsCollapsed, isMobileOpen, onCloseMobile }: S
   ];
 
   const adminItems = [
-    { href: '/setup', label: 'Setup & Admin', icon: Settings },
+    { href: '/setup', label: 'Setup Overview', icon: Settings, exact: true, superOnly: false },
+    { href: '/setup/events', label: 'Events', icon: CalendarDays, exact: false, superOnly: false },
+    { href: '/setup/candidates', label: 'Candidates', icon: UserCheck, exact: false, superOnly: false },
+    { href: '/setup/regions', label: 'Regions & Centres', icon: MapPin, exact: false, superOnly: false },
+    { href: '/setup/users', label: 'Admin Accounts', icon: ShieldCheck, exact: false, superOnly: true },
+    { href: '/setup/system', label: 'System Settings', icon: Sliders, exact: false, superOnly: true },
   ];
 
-  const isActive = (href: string) => {
-    if (href === '/') return pathname === '/';
+  const isActive = (href: string, exact = false) => {
+    if (href === '/' || exact) return pathname === href;
     return pathname.startsWith(href);
   };
 
@@ -137,31 +149,34 @@ function Sidebar({ isCollapsed, setIsCollapsed, isMobileOpen, onCloseMobile }: S
         <div className="flex-1 bg-black"></div>
       </div>
 
-      {/* Brand Header */}
-      <div className={`h-16 flex items-center border-b border-green-800/40 bg-green-950/30 transition-all duration-300 ${
-        collapsed ? 'justify-center px-2' : 'justify-between px-5'
+      {/* Brand Header — Ballot #8 Nii Tan Collation */}
+      <div className={`h-16 flex items-center border-b border-green-800/40 bg-green-950/35 transition-all duration-300 ${
+        collapsed ? 'justify-center px-2' : 'justify-between px-4'
       }`}>
-        <div className="flex items-center gap-3 overflow-hidden shrink-0">
-          <div className="w-9 h-9 rounded-xl bg-white shadow flex items-center justify-center shrink-0 overflow-hidden border border-white/10">
-            <Image
-              src="/NDC-Logo.png"
-              alt="NDC Logo"
-              width={30}
-              height={30}
-              className="w-7 h-7 object-contain"
-            />
+        <Link href="/" onClick={isMobile ? onCloseMobile : undefined} className="flex items-center gap-2.5 overflow-hidden shrink-0 no-underline">
+          <div className="relative shrink-0">
+            <div className="w-9 h-9 rounded-xl bg-slate-900 shadow flex items-center justify-center overflow-hidden border border-amber-400/70">
+              <img
+                src={focusPhotoUrl}
+                alt={FOCUS_CANDIDATE.shortName}
+                className="w-full h-full object-cover object-top"
+              />
+            </div>
+            <span className="absolute -bottom-1 -right-1 px-1 py-0.2 rounded bg-amber-400 text-slate-950 text-[8px] font-black leading-tight shadow">
+              #{FOCUS_CANDIDATE.ballotPosition}
+            </span>
           </div>
           {!collapsed && (
-            <div className="flex flex-col select-none">
-              <span className="text-white font-extrabold text-[13px] tracking-wide uppercase leading-none">
-                NDC Ghana
+            <div className="flex flex-col select-none min-w-0">
+              <span className="text-white font-extrabold text-[13px] tracking-tight leading-none truncate">
+                Nii Tan · #8
               </span>
-              <span className="text-green-300 text-[9px] font-bold tracking-widest uppercase mt-1 leading-none">
-                Results Portal
+              <span className="text-amber-300/90 text-[9px] font-bold tracking-wider uppercase mt-1 leading-none truncate">
+                2026 Collation
               </span>
             </div>
           )}
-        </div>
+        </Link>
 
         {/* Mobile: show close button */}
         {isMobile && (
@@ -244,8 +259,10 @@ function Sidebar({ isCollapsed, setIsCollapsed, isMobileOpen, onCloseMobile }: S
             )}
             {collapsed && <div className="border-t border-green-800/40 mb-2 mx-2" />}
 
-            {adminItems.map((item) => {
-              const active = isActive(item.href);
+            {adminItems
+              .filter((item) => !item.superOnly || isSuper)
+              .map((item) => {
+              const active = isActive(item.href, item.exact);
               const Icon = item.icon;
               return (
                 <Link
@@ -253,10 +270,10 @@ function Sidebar({ isCollapsed, setIsCollapsed, isMobileOpen, onCloseMobile }: S
                   href={item.href}
                   onClick={isMobile ? onCloseMobile : undefined}
                   className={`group flex items-center rounded-xl text-[13px] font-medium transition-all duration-150 relative ${
-                    collapsed ? 'justify-center px-2 py-3' : 'gap-3.5 px-3 py-2.5'
+                    collapsed ? 'justify-center px-2 py-2.5' : 'gap-3.5 px-3 py-2'
                   } ${active
                       ? 'bg-amber-500/15 text-amber-300 font-semibold'
-                      : 'text-amber-300/60 hover:bg-amber-500/10 hover:text-amber-200'
+                      : 'text-amber-200/65 hover:bg-amber-500/10 hover:text-amber-200'
                     }`}
                 >
                   {active && (
@@ -265,15 +282,10 @@ function Sidebar({ isCollapsed, setIsCollapsed, isMobileOpen, onCloseMobile }: S
                   <div className={`transition-colors shrink-0 ${
                     active ? 'text-amber-300' : 'text-amber-400/60 group-hover:text-amber-200'
                   }`}>
-                    <Icon size={18} />
+                    <Icon size={17} />
                   </div>
                   {!collapsed && (
                     <span className="flex-1 truncate">{item.label}</span>
-                  )}
-                  {!collapsed && (
-                    <span className="text-[8px] font-extrabold text-amber-400/70 bg-amber-500/10 border border-amber-500/20 px-1.5 py-0.5 rounded-md shrink-0">
-                      {isSuper ? 'SA' : 'ADMIN'}
-                    </span>
                   )}
                   {collapsed && (
                     <div className="absolute left-[4.5rem] scale-0 group-hover:scale-100 bg-green-950 text-white text-[11px] font-semibold px-2.5 py-1.5 rounded-lg shadow-2xl border border-green-800 transition-all duration-150 origin-left z-[60] pointer-events-none whitespace-nowrap">

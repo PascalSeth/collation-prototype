@@ -27,10 +27,14 @@ export type AggregatePollingStation = {
 }
 
 export type PollingStationAvgAggregateOutputType = {
+  centreNo: number | null
+  stationNo: number | null
   registeredVoters: number | null
 }
 
 export type PollingStationSumAggregateOutputType = {
+  centreNo: number | null
+  stationNo: number | null
   registeredVoters: number | null
 }
 
@@ -38,7 +42,10 @@ export type PollingStationMinAggregateOutputType = {
   id: string | null
   code: string | null
   name: string | null
+  regionId: string | null
   constituencyId: string | null
+  centreNo: number | null
+  stationNo: number | null
   registeredVoters: number | null
   createdAt: Date | null
   updatedAt: Date | null
@@ -48,7 +55,10 @@ export type PollingStationMaxAggregateOutputType = {
   id: string | null
   code: string | null
   name: string | null
+  regionId: string | null
   constituencyId: string | null
+  centreNo: number | null
+  stationNo: number | null
   registeredVoters: number | null
   createdAt: Date | null
   updatedAt: Date | null
@@ -58,7 +68,10 @@ export type PollingStationCountAggregateOutputType = {
   id: number
   code: number
   name: number
+  regionId: number
   constituencyId: number
+  centreNo: number
+  stationNo: number
   registeredVoters: number
   createdAt: number
   updatedAt: number
@@ -67,10 +80,14 @@ export type PollingStationCountAggregateOutputType = {
 
 
 export type PollingStationAvgAggregateInputType = {
+  centreNo?: true
+  stationNo?: true
   registeredVoters?: true
 }
 
 export type PollingStationSumAggregateInputType = {
+  centreNo?: true
+  stationNo?: true
   registeredVoters?: true
 }
 
@@ -78,7 +95,10 @@ export type PollingStationMinAggregateInputType = {
   id?: true
   code?: true
   name?: true
+  regionId?: true
   constituencyId?: true
+  centreNo?: true
+  stationNo?: true
   registeredVoters?: true
   createdAt?: true
   updatedAt?: true
@@ -88,7 +108,10 @@ export type PollingStationMaxAggregateInputType = {
   id?: true
   code?: true
   name?: true
+  regionId?: true
   constituencyId?: true
+  centreNo?: true
+  stationNo?: true
   registeredVoters?: true
   createdAt?: true
   updatedAt?: true
@@ -98,7 +121,10 @@ export type PollingStationCountAggregateInputType = {
   id?: true
   code?: true
   name?: true
+  regionId?: true
   constituencyId?: true
+  centreNo?: true
+  stationNo?: true
   registeredVoters?: true
   createdAt?: true
   updatedAt?: true
@@ -195,7 +221,10 @@ export type PollingStationGroupByOutputType = {
   id: string
   code: string
   name: string
-  constituencyId: string
+  regionId: string | null
+  constituencyId: string | null
+  centreNo: number | null
+  stationNo: number | null
   registeredVoters: number
   createdAt: Date
   updatedAt: Date
@@ -228,11 +257,15 @@ export type PollingStationWhereInput = {
   id?: Prisma.StringFilter<"PollingStation"> | string
   code?: Prisma.StringFilter<"PollingStation"> | string
   name?: Prisma.StringFilter<"PollingStation"> | string
-  constituencyId?: Prisma.StringFilter<"PollingStation"> | string
+  regionId?: Prisma.StringNullableFilter<"PollingStation"> | string | null
+  constituencyId?: Prisma.StringNullableFilter<"PollingStation"> | string | null
+  centreNo?: Prisma.IntNullableFilter<"PollingStation"> | number | null
+  stationNo?: Prisma.IntNullableFilter<"PollingStation"> | number | null
   registeredVoters?: Prisma.IntFilter<"PollingStation"> | number
   createdAt?: Prisma.DateTimeFilter<"PollingStation"> | Date | string
   updatedAt?: Prisma.DateTimeFilter<"PollingStation"> | Date | string
-  constituency?: Prisma.XOR<Prisma.ConstituencyScalarRelationFilter, Prisma.ConstituencyWhereInput>
+  region?: Prisma.XOR<Prisma.RegionNullableScalarRelationFilter, Prisma.RegionWhereInput> | null
+  constituency?: Prisma.XOR<Prisma.ConstituencyNullableScalarRelationFilter, Prisma.ConstituencyWhereInput> | null
   pinkSheets?: Prisma.PinkSheetListRelationFilter
   incidents?: Prisma.IncidentListRelationFilter
   users?: Prisma.UserListRelationFilter
@@ -242,10 +275,14 @@ export type PollingStationOrderByWithRelationInput = {
   id?: Prisma.SortOrder
   code?: Prisma.SortOrder
   name?: Prisma.SortOrder
-  constituencyId?: Prisma.SortOrder
+  regionId?: Prisma.SortOrderInput | Prisma.SortOrder
+  constituencyId?: Prisma.SortOrderInput | Prisma.SortOrder
+  centreNo?: Prisma.SortOrderInput | Prisma.SortOrder
+  stationNo?: Prisma.SortOrderInput | Prisma.SortOrder
   registeredVoters?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
+  region?: Prisma.RegionOrderByWithRelationInput
   constituency?: Prisma.ConstituencyOrderByWithRelationInput
   pinkSheets?: Prisma.PinkSheetOrderByRelationAggregateInput
   incidents?: Prisma.IncidentOrderByRelationAggregateInput
@@ -259,11 +296,15 @@ export type PollingStationWhereUniqueInput = Prisma.AtLeast<{
   OR?: Prisma.PollingStationWhereInput[]
   NOT?: Prisma.PollingStationWhereInput | Prisma.PollingStationWhereInput[]
   name?: Prisma.StringFilter<"PollingStation"> | string
-  constituencyId?: Prisma.StringFilter<"PollingStation"> | string
+  regionId?: Prisma.StringNullableFilter<"PollingStation"> | string | null
+  constituencyId?: Prisma.StringNullableFilter<"PollingStation"> | string | null
+  centreNo?: Prisma.IntNullableFilter<"PollingStation"> | number | null
+  stationNo?: Prisma.IntNullableFilter<"PollingStation"> | number | null
   registeredVoters?: Prisma.IntFilter<"PollingStation"> | number
   createdAt?: Prisma.DateTimeFilter<"PollingStation"> | Date | string
   updatedAt?: Prisma.DateTimeFilter<"PollingStation"> | Date | string
-  constituency?: Prisma.XOR<Prisma.ConstituencyScalarRelationFilter, Prisma.ConstituencyWhereInput>
+  region?: Prisma.XOR<Prisma.RegionNullableScalarRelationFilter, Prisma.RegionWhereInput> | null
+  constituency?: Prisma.XOR<Prisma.ConstituencyNullableScalarRelationFilter, Prisma.ConstituencyWhereInput> | null
   pinkSheets?: Prisma.PinkSheetListRelationFilter
   incidents?: Prisma.IncidentListRelationFilter
   users?: Prisma.UserListRelationFilter
@@ -273,7 +314,10 @@ export type PollingStationOrderByWithAggregationInput = {
   id?: Prisma.SortOrder
   code?: Prisma.SortOrder
   name?: Prisma.SortOrder
-  constituencyId?: Prisma.SortOrder
+  regionId?: Prisma.SortOrderInput | Prisma.SortOrder
+  constituencyId?: Prisma.SortOrderInput | Prisma.SortOrder
+  centreNo?: Prisma.SortOrderInput | Prisma.SortOrder
+  stationNo?: Prisma.SortOrderInput | Prisma.SortOrder
   registeredVoters?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
@@ -291,7 +335,10 @@ export type PollingStationScalarWhereWithAggregatesInput = {
   id?: Prisma.StringWithAggregatesFilter<"PollingStation"> | string
   code?: Prisma.StringWithAggregatesFilter<"PollingStation"> | string
   name?: Prisma.StringWithAggregatesFilter<"PollingStation"> | string
-  constituencyId?: Prisma.StringWithAggregatesFilter<"PollingStation"> | string
+  regionId?: Prisma.StringNullableWithAggregatesFilter<"PollingStation"> | string | null
+  constituencyId?: Prisma.StringNullableWithAggregatesFilter<"PollingStation"> | string | null
+  centreNo?: Prisma.IntNullableWithAggregatesFilter<"PollingStation"> | number | null
+  stationNo?: Prisma.IntNullableWithAggregatesFilter<"PollingStation"> | number | null
   registeredVoters?: Prisma.IntWithAggregatesFilter<"PollingStation"> | number
   createdAt?: Prisma.DateTimeWithAggregatesFilter<"PollingStation"> | Date | string
   updatedAt?: Prisma.DateTimeWithAggregatesFilter<"PollingStation"> | Date | string
@@ -301,10 +348,13 @@ export type PollingStationCreateInput = {
   id?: string
   code: string
   name: string
+  centreNo?: number | null
+  stationNo?: number | null
   registeredVoters?: number
   createdAt?: Date | string
   updatedAt?: Date | string
-  constituency: Prisma.ConstituencyCreateNestedOneWithoutPollingStationsInput
+  region?: Prisma.RegionCreateNestedOneWithoutPollingStationsInput
+  constituency?: Prisma.ConstituencyCreateNestedOneWithoutPollingStationsInput
   pinkSheets?: Prisma.PinkSheetCreateNestedManyWithoutPollingStationInput
   incidents?: Prisma.IncidentCreateNestedManyWithoutPollingStationInput
   users?: Prisma.UserCreateNestedManyWithoutAssignedStationInput
@@ -314,7 +364,10 @@ export type PollingStationUncheckedCreateInput = {
   id?: string
   code: string
   name: string
-  constituencyId: string
+  regionId?: string | null
+  constituencyId?: string | null
+  centreNo?: number | null
+  stationNo?: number | null
   registeredVoters?: number
   createdAt?: Date | string
   updatedAt?: Date | string
@@ -327,10 +380,13 @@ export type PollingStationUpdateInput = {
   id?: Prisma.StringFieldUpdateOperationsInput | string
   code?: Prisma.StringFieldUpdateOperationsInput | string
   name?: Prisma.StringFieldUpdateOperationsInput | string
+  centreNo?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
+  stationNo?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   registeredVoters?: Prisma.IntFieldUpdateOperationsInput | number
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
-  constituency?: Prisma.ConstituencyUpdateOneRequiredWithoutPollingStationsNestedInput
+  region?: Prisma.RegionUpdateOneWithoutPollingStationsNestedInput
+  constituency?: Prisma.ConstituencyUpdateOneWithoutPollingStationsNestedInput
   pinkSheets?: Prisma.PinkSheetUpdateManyWithoutPollingStationNestedInput
   incidents?: Prisma.IncidentUpdateManyWithoutPollingStationNestedInput
   users?: Prisma.UserUpdateManyWithoutAssignedStationNestedInput
@@ -340,7 +396,10 @@ export type PollingStationUncheckedUpdateInput = {
   id?: Prisma.StringFieldUpdateOperationsInput | string
   code?: Prisma.StringFieldUpdateOperationsInput | string
   name?: Prisma.StringFieldUpdateOperationsInput | string
-  constituencyId?: Prisma.StringFieldUpdateOperationsInput | string
+  regionId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  constituencyId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  centreNo?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
+  stationNo?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   registeredVoters?: Prisma.IntFieldUpdateOperationsInput | number
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -353,7 +412,10 @@ export type PollingStationCreateManyInput = {
   id?: string
   code: string
   name: string
-  constituencyId: string
+  regionId?: string | null
+  constituencyId?: string | null
+  centreNo?: number | null
+  stationNo?: number | null
   registeredVoters?: number
   createdAt?: Date | string
   updatedAt?: Date | string
@@ -363,6 +425,8 @@ export type PollingStationUpdateManyMutationInput = {
   id?: Prisma.StringFieldUpdateOperationsInput | string
   code?: Prisma.StringFieldUpdateOperationsInput | string
   name?: Prisma.StringFieldUpdateOperationsInput | string
+  centreNo?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
+  stationNo?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   registeredVoters?: Prisma.IntFieldUpdateOperationsInput | number
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -372,7 +436,10 @@ export type PollingStationUncheckedUpdateManyInput = {
   id?: Prisma.StringFieldUpdateOperationsInput | string
   code?: Prisma.StringFieldUpdateOperationsInput | string
   name?: Prisma.StringFieldUpdateOperationsInput | string
-  constituencyId?: Prisma.StringFieldUpdateOperationsInput | string
+  regionId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  constituencyId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  centreNo?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
+  stationNo?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   registeredVoters?: Prisma.IntFieldUpdateOperationsInput | number
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -392,13 +459,18 @@ export type PollingStationCountOrderByAggregateInput = {
   id?: Prisma.SortOrder
   code?: Prisma.SortOrder
   name?: Prisma.SortOrder
+  regionId?: Prisma.SortOrder
   constituencyId?: Prisma.SortOrder
+  centreNo?: Prisma.SortOrder
+  stationNo?: Prisma.SortOrder
   registeredVoters?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
 }
 
 export type PollingStationAvgOrderByAggregateInput = {
+  centreNo?: Prisma.SortOrder
+  stationNo?: Prisma.SortOrder
   registeredVoters?: Prisma.SortOrder
 }
 
@@ -406,7 +478,10 @@ export type PollingStationMaxOrderByAggregateInput = {
   id?: Prisma.SortOrder
   code?: Prisma.SortOrder
   name?: Prisma.SortOrder
+  regionId?: Prisma.SortOrder
   constituencyId?: Prisma.SortOrder
+  centreNo?: Prisma.SortOrder
+  stationNo?: Prisma.SortOrder
   registeredVoters?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
@@ -416,13 +491,18 @@ export type PollingStationMinOrderByAggregateInput = {
   id?: Prisma.SortOrder
   code?: Prisma.SortOrder
   name?: Prisma.SortOrder
+  regionId?: Prisma.SortOrder
   constituencyId?: Prisma.SortOrder
+  centreNo?: Prisma.SortOrder
+  stationNo?: Prisma.SortOrder
   registeredVoters?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
 }
 
 export type PollingStationSumOrderByAggregateInput = {
+  centreNo?: Prisma.SortOrder
+  stationNo?: Prisma.SortOrder
   registeredVoters?: Prisma.SortOrder
 }
 
@@ -434,6 +514,48 @@ export type PollingStationNullableScalarRelationFilter = {
 export type PollingStationScalarRelationFilter = {
   is?: Prisma.PollingStationWhereInput
   isNot?: Prisma.PollingStationWhereInput
+}
+
+export type PollingStationCreateNestedManyWithoutRegionInput = {
+  create?: Prisma.XOR<Prisma.PollingStationCreateWithoutRegionInput, Prisma.PollingStationUncheckedCreateWithoutRegionInput> | Prisma.PollingStationCreateWithoutRegionInput[] | Prisma.PollingStationUncheckedCreateWithoutRegionInput[]
+  connectOrCreate?: Prisma.PollingStationCreateOrConnectWithoutRegionInput | Prisma.PollingStationCreateOrConnectWithoutRegionInput[]
+  createMany?: Prisma.PollingStationCreateManyRegionInputEnvelope
+  connect?: Prisma.PollingStationWhereUniqueInput | Prisma.PollingStationWhereUniqueInput[]
+}
+
+export type PollingStationUncheckedCreateNestedManyWithoutRegionInput = {
+  create?: Prisma.XOR<Prisma.PollingStationCreateWithoutRegionInput, Prisma.PollingStationUncheckedCreateWithoutRegionInput> | Prisma.PollingStationCreateWithoutRegionInput[] | Prisma.PollingStationUncheckedCreateWithoutRegionInput[]
+  connectOrCreate?: Prisma.PollingStationCreateOrConnectWithoutRegionInput | Prisma.PollingStationCreateOrConnectWithoutRegionInput[]
+  createMany?: Prisma.PollingStationCreateManyRegionInputEnvelope
+  connect?: Prisma.PollingStationWhereUniqueInput | Prisma.PollingStationWhereUniqueInput[]
+}
+
+export type PollingStationUpdateManyWithoutRegionNestedInput = {
+  create?: Prisma.XOR<Prisma.PollingStationCreateWithoutRegionInput, Prisma.PollingStationUncheckedCreateWithoutRegionInput> | Prisma.PollingStationCreateWithoutRegionInput[] | Prisma.PollingStationUncheckedCreateWithoutRegionInput[]
+  connectOrCreate?: Prisma.PollingStationCreateOrConnectWithoutRegionInput | Prisma.PollingStationCreateOrConnectWithoutRegionInput[]
+  upsert?: Prisma.PollingStationUpsertWithWhereUniqueWithoutRegionInput | Prisma.PollingStationUpsertWithWhereUniqueWithoutRegionInput[]
+  createMany?: Prisma.PollingStationCreateManyRegionInputEnvelope
+  set?: Prisma.PollingStationWhereUniqueInput | Prisma.PollingStationWhereUniqueInput[]
+  disconnect?: Prisma.PollingStationWhereUniqueInput | Prisma.PollingStationWhereUniqueInput[]
+  delete?: Prisma.PollingStationWhereUniqueInput | Prisma.PollingStationWhereUniqueInput[]
+  connect?: Prisma.PollingStationWhereUniqueInput | Prisma.PollingStationWhereUniqueInput[]
+  update?: Prisma.PollingStationUpdateWithWhereUniqueWithoutRegionInput | Prisma.PollingStationUpdateWithWhereUniqueWithoutRegionInput[]
+  updateMany?: Prisma.PollingStationUpdateManyWithWhereWithoutRegionInput | Prisma.PollingStationUpdateManyWithWhereWithoutRegionInput[]
+  deleteMany?: Prisma.PollingStationScalarWhereInput | Prisma.PollingStationScalarWhereInput[]
+}
+
+export type PollingStationUncheckedUpdateManyWithoutRegionNestedInput = {
+  create?: Prisma.XOR<Prisma.PollingStationCreateWithoutRegionInput, Prisma.PollingStationUncheckedCreateWithoutRegionInput> | Prisma.PollingStationCreateWithoutRegionInput[] | Prisma.PollingStationUncheckedCreateWithoutRegionInput[]
+  connectOrCreate?: Prisma.PollingStationCreateOrConnectWithoutRegionInput | Prisma.PollingStationCreateOrConnectWithoutRegionInput[]
+  upsert?: Prisma.PollingStationUpsertWithWhereUniqueWithoutRegionInput | Prisma.PollingStationUpsertWithWhereUniqueWithoutRegionInput[]
+  createMany?: Prisma.PollingStationCreateManyRegionInputEnvelope
+  set?: Prisma.PollingStationWhereUniqueInput | Prisma.PollingStationWhereUniqueInput[]
+  disconnect?: Prisma.PollingStationWhereUniqueInput | Prisma.PollingStationWhereUniqueInput[]
+  delete?: Prisma.PollingStationWhereUniqueInput | Prisma.PollingStationWhereUniqueInput[]
+  connect?: Prisma.PollingStationWhereUniqueInput | Prisma.PollingStationWhereUniqueInput[]
+  update?: Prisma.PollingStationUpdateWithWhereUniqueWithoutRegionInput | Prisma.PollingStationUpdateWithWhereUniqueWithoutRegionInput[]
+  updateMany?: Prisma.PollingStationUpdateManyWithWhereWithoutRegionInput | Prisma.PollingStationUpdateManyWithWhereWithoutRegionInput[]
+  deleteMany?: Prisma.PollingStationScalarWhereInput | Prisma.PollingStationScalarWhereInput[]
 }
 
 export type PollingStationCreateNestedManyWithoutConstituencyInput = {
@@ -476,6 +598,14 @@ export type PollingStationUncheckedUpdateManyWithoutConstituencyNestedInput = {
   update?: Prisma.PollingStationUpdateWithWhereUniqueWithoutConstituencyInput | Prisma.PollingStationUpdateWithWhereUniqueWithoutConstituencyInput[]
   updateMany?: Prisma.PollingStationUpdateManyWithWhereWithoutConstituencyInput | Prisma.PollingStationUpdateManyWithWhereWithoutConstituencyInput[]
   deleteMany?: Prisma.PollingStationScalarWhereInput | Prisma.PollingStationScalarWhereInput[]
+}
+
+export type NullableIntFieldUpdateOperationsInput = {
+  set?: number | null
+  increment?: number
+  decrement?: number
+  multiply?: number
+  divide?: number
 }
 
 export type PollingStationCreateNestedOneWithoutUsersInput = {
@@ -524,13 +654,88 @@ export type PollingStationUpdateOneWithoutIncidentsNestedInput = {
   update?: Prisma.XOR<Prisma.XOR<Prisma.PollingStationUpdateToOneWithWhereWithoutIncidentsInput, Prisma.PollingStationUpdateWithoutIncidentsInput>, Prisma.PollingStationUncheckedUpdateWithoutIncidentsInput>
 }
 
+export type PollingStationCreateWithoutRegionInput = {
+  id?: string
+  code: string
+  name: string
+  centreNo?: number | null
+  stationNo?: number | null
+  registeredVoters?: number
+  createdAt?: Date | string
+  updatedAt?: Date | string
+  constituency?: Prisma.ConstituencyCreateNestedOneWithoutPollingStationsInput
+  pinkSheets?: Prisma.PinkSheetCreateNestedManyWithoutPollingStationInput
+  incidents?: Prisma.IncidentCreateNestedManyWithoutPollingStationInput
+  users?: Prisma.UserCreateNestedManyWithoutAssignedStationInput
+}
+
+export type PollingStationUncheckedCreateWithoutRegionInput = {
+  id?: string
+  code: string
+  name: string
+  constituencyId?: string | null
+  centreNo?: number | null
+  stationNo?: number | null
+  registeredVoters?: number
+  createdAt?: Date | string
+  updatedAt?: Date | string
+  pinkSheets?: Prisma.PinkSheetUncheckedCreateNestedManyWithoutPollingStationInput
+  incidents?: Prisma.IncidentUncheckedCreateNestedManyWithoutPollingStationInput
+  users?: Prisma.UserUncheckedCreateNestedManyWithoutAssignedStationInput
+}
+
+export type PollingStationCreateOrConnectWithoutRegionInput = {
+  where: Prisma.PollingStationWhereUniqueInput
+  create: Prisma.XOR<Prisma.PollingStationCreateWithoutRegionInput, Prisma.PollingStationUncheckedCreateWithoutRegionInput>
+}
+
+export type PollingStationCreateManyRegionInputEnvelope = {
+  data: Prisma.PollingStationCreateManyRegionInput | Prisma.PollingStationCreateManyRegionInput[]
+  skipDuplicates?: boolean
+}
+
+export type PollingStationUpsertWithWhereUniqueWithoutRegionInput = {
+  where: Prisma.PollingStationWhereUniqueInput
+  update: Prisma.XOR<Prisma.PollingStationUpdateWithoutRegionInput, Prisma.PollingStationUncheckedUpdateWithoutRegionInput>
+  create: Prisma.XOR<Prisma.PollingStationCreateWithoutRegionInput, Prisma.PollingStationUncheckedCreateWithoutRegionInput>
+}
+
+export type PollingStationUpdateWithWhereUniqueWithoutRegionInput = {
+  where: Prisma.PollingStationWhereUniqueInput
+  data: Prisma.XOR<Prisma.PollingStationUpdateWithoutRegionInput, Prisma.PollingStationUncheckedUpdateWithoutRegionInput>
+}
+
+export type PollingStationUpdateManyWithWhereWithoutRegionInput = {
+  where: Prisma.PollingStationScalarWhereInput
+  data: Prisma.XOR<Prisma.PollingStationUpdateManyMutationInput, Prisma.PollingStationUncheckedUpdateManyWithoutRegionInput>
+}
+
+export type PollingStationScalarWhereInput = {
+  AND?: Prisma.PollingStationScalarWhereInput | Prisma.PollingStationScalarWhereInput[]
+  OR?: Prisma.PollingStationScalarWhereInput[]
+  NOT?: Prisma.PollingStationScalarWhereInput | Prisma.PollingStationScalarWhereInput[]
+  id?: Prisma.StringFilter<"PollingStation"> | string
+  code?: Prisma.StringFilter<"PollingStation"> | string
+  name?: Prisma.StringFilter<"PollingStation"> | string
+  regionId?: Prisma.StringNullableFilter<"PollingStation"> | string | null
+  constituencyId?: Prisma.StringNullableFilter<"PollingStation"> | string | null
+  centreNo?: Prisma.IntNullableFilter<"PollingStation"> | number | null
+  stationNo?: Prisma.IntNullableFilter<"PollingStation"> | number | null
+  registeredVoters?: Prisma.IntFilter<"PollingStation"> | number
+  createdAt?: Prisma.DateTimeFilter<"PollingStation"> | Date | string
+  updatedAt?: Prisma.DateTimeFilter<"PollingStation"> | Date | string
+}
+
 export type PollingStationCreateWithoutConstituencyInput = {
   id?: string
   code: string
   name: string
+  centreNo?: number | null
+  stationNo?: number | null
   registeredVoters?: number
   createdAt?: Date | string
   updatedAt?: Date | string
+  region?: Prisma.RegionCreateNestedOneWithoutPollingStationsInput
   pinkSheets?: Prisma.PinkSheetCreateNestedManyWithoutPollingStationInput
   incidents?: Prisma.IncidentCreateNestedManyWithoutPollingStationInput
   users?: Prisma.UserCreateNestedManyWithoutAssignedStationInput
@@ -540,6 +745,9 @@ export type PollingStationUncheckedCreateWithoutConstituencyInput = {
   id?: string
   code: string
   name: string
+  regionId?: string | null
+  centreNo?: number | null
+  stationNo?: number | null
   registeredVoters?: number
   createdAt?: Date | string
   updatedAt?: Date | string
@@ -574,27 +782,17 @@ export type PollingStationUpdateManyWithWhereWithoutConstituencyInput = {
   data: Prisma.XOR<Prisma.PollingStationUpdateManyMutationInput, Prisma.PollingStationUncheckedUpdateManyWithoutConstituencyInput>
 }
 
-export type PollingStationScalarWhereInput = {
-  AND?: Prisma.PollingStationScalarWhereInput | Prisma.PollingStationScalarWhereInput[]
-  OR?: Prisma.PollingStationScalarWhereInput[]
-  NOT?: Prisma.PollingStationScalarWhereInput | Prisma.PollingStationScalarWhereInput[]
-  id?: Prisma.StringFilter<"PollingStation"> | string
-  code?: Prisma.StringFilter<"PollingStation"> | string
-  name?: Prisma.StringFilter<"PollingStation"> | string
-  constituencyId?: Prisma.StringFilter<"PollingStation"> | string
-  registeredVoters?: Prisma.IntFilter<"PollingStation"> | number
-  createdAt?: Prisma.DateTimeFilter<"PollingStation"> | Date | string
-  updatedAt?: Prisma.DateTimeFilter<"PollingStation"> | Date | string
-}
-
 export type PollingStationCreateWithoutUsersInput = {
   id?: string
   code: string
   name: string
+  centreNo?: number | null
+  stationNo?: number | null
   registeredVoters?: number
   createdAt?: Date | string
   updatedAt?: Date | string
-  constituency: Prisma.ConstituencyCreateNestedOneWithoutPollingStationsInput
+  region?: Prisma.RegionCreateNestedOneWithoutPollingStationsInput
+  constituency?: Prisma.ConstituencyCreateNestedOneWithoutPollingStationsInput
   pinkSheets?: Prisma.PinkSheetCreateNestedManyWithoutPollingStationInput
   incidents?: Prisma.IncidentCreateNestedManyWithoutPollingStationInput
 }
@@ -603,7 +801,10 @@ export type PollingStationUncheckedCreateWithoutUsersInput = {
   id?: string
   code: string
   name: string
-  constituencyId: string
+  regionId?: string | null
+  constituencyId?: string | null
+  centreNo?: number | null
+  stationNo?: number | null
   registeredVoters?: number
   createdAt?: Date | string
   updatedAt?: Date | string
@@ -631,10 +832,13 @@ export type PollingStationUpdateWithoutUsersInput = {
   id?: Prisma.StringFieldUpdateOperationsInput | string
   code?: Prisma.StringFieldUpdateOperationsInput | string
   name?: Prisma.StringFieldUpdateOperationsInput | string
+  centreNo?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
+  stationNo?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   registeredVoters?: Prisma.IntFieldUpdateOperationsInput | number
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
-  constituency?: Prisma.ConstituencyUpdateOneRequiredWithoutPollingStationsNestedInput
+  region?: Prisma.RegionUpdateOneWithoutPollingStationsNestedInput
+  constituency?: Prisma.ConstituencyUpdateOneWithoutPollingStationsNestedInput
   pinkSheets?: Prisma.PinkSheetUpdateManyWithoutPollingStationNestedInput
   incidents?: Prisma.IncidentUpdateManyWithoutPollingStationNestedInput
 }
@@ -643,7 +847,10 @@ export type PollingStationUncheckedUpdateWithoutUsersInput = {
   id?: Prisma.StringFieldUpdateOperationsInput | string
   code?: Prisma.StringFieldUpdateOperationsInput | string
   name?: Prisma.StringFieldUpdateOperationsInput | string
-  constituencyId?: Prisma.StringFieldUpdateOperationsInput | string
+  regionId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  constituencyId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  centreNo?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
+  stationNo?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   registeredVoters?: Prisma.IntFieldUpdateOperationsInput | number
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -655,10 +862,13 @@ export type PollingStationCreateWithoutPinkSheetsInput = {
   id?: string
   code: string
   name: string
+  centreNo?: number | null
+  stationNo?: number | null
   registeredVoters?: number
   createdAt?: Date | string
   updatedAt?: Date | string
-  constituency: Prisma.ConstituencyCreateNestedOneWithoutPollingStationsInput
+  region?: Prisma.RegionCreateNestedOneWithoutPollingStationsInput
+  constituency?: Prisma.ConstituencyCreateNestedOneWithoutPollingStationsInput
   incidents?: Prisma.IncidentCreateNestedManyWithoutPollingStationInput
   users?: Prisma.UserCreateNestedManyWithoutAssignedStationInput
 }
@@ -667,7 +877,10 @@ export type PollingStationUncheckedCreateWithoutPinkSheetsInput = {
   id?: string
   code: string
   name: string
-  constituencyId: string
+  regionId?: string | null
+  constituencyId?: string | null
+  centreNo?: number | null
+  stationNo?: number | null
   registeredVoters?: number
   createdAt?: Date | string
   updatedAt?: Date | string
@@ -695,10 +908,13 @@ export type PollingStationUpdateWithoutPinkSheetsInput = {
   id?: Prisma.StringFieldUpdateOperationsInput | string
   code?: Prisma.StringFieldUpdateOperationsInput | string
   name?: Prisma.StringFieldUpdateOperationsInput | string
+  centreNo?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
+  stationNo?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   registeredVoters?: Prisma.IntFieldUpdateOperationsInput | number
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
-  constituency?: Prisma.ConstituencyUpdateOneRequiredWithoutPollingStationsNestedInput
+  region?: Prisma.RegionUpdateOneWithoutPollingStationsNestedInput
+  constituency?: Prisma.ConstituencyUpdateOneWithoutPollingStationsNestedInput
   incidents?: Prisma.IncidentUpdateManyWithoutPollingStationNestedInput
   users?: Prisma.UserUpdateManyWithoutAssignedStationNestedInput
 }
@@ -707,7 +923,10 @@ export type PollingStationUncheckedUpdateWithoutPinkSheetsInput = {
   id?: Prisma.StringFieldUpdateOperationsInput | string
   code?: Prisma.StringFieldUpdateOperationsInput | string
   name?: Prisma.StringFieldUpdateOperationsInput | string
-  constituencyId?: Prisma.StringFieldUpdateOperationsInput | string
+  regionId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  constituencyId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  centreNo?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
+  stationNo?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   registeredVoters?: Prisma.IntFieldUpdateOperationsInput | number
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -719,10 +938,13 @@ export type PollingStationCreateWithoutIncidentsInput = {
   id?: string
   code: string
   name: string
+  centreNo?: number | null
+  stationNo?: number | null
   registeredVoters?: number
   createdAt?: Date | string
   updatedAt?: Date | string
-  constituency: Prisma.ConstituencyCreateNestedOneWithoutPollingStationsInput
+  region?: Prisma.RegionCreateNestedOneWithoutPollingStationsInput
+  constituency?: Prisma.ConstituencyCreateNestedOneWithoutPollingStationsInput
   pinkSheets?: Prisma.PinkSheetCreateNestedManyWithoutPollingStationInput
   users?: Prisma.UserCreateNestedManyWithoutAssignedStationInput
 }
@@ -731,7 +953,10 @@ export type PollingStationUncheckedCreateWithoutIncidentsInput = {
   id?: string
   code: string
   name: string
-  constituencyId: string
+  regionId?: string | null
+  constituencyId?: string | null
+  centreNo?: number | null
+  stationNo?: number | null
   registeredVoters?: number
   createdAt?: Date | string
   updatedAt?: Date | string
@@ -759,10 +984,13 @@ export type PollingStationUpdateWithoutIncidentsInput = {
   id?: Prisma.StringFieldUpdateOperationsInput | string
   code?: Prisma.StringFieldUpdateOperationsInput | string
   name?: Prisma.StringFieldUpdateOperationsInput | string
+  centreNo?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
+  stationNo?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   registeredVoters?: Prisma.IntFieldUpdateOperationsInput | number
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
-  constituency?: Prisma.ConstituencyUpdateOneRequiredWithoutPollingStationsNestedInput
+  region?: Prisma.RegionUpdateOneWithoutPollingStationsNestedInput
+  constituency?: Prisma.ConstituencyUpdateOneWithoutPollingStationsNestedInput
   pinkSheets?: Prisma.PinkSheetUpdateManyWithoutPollingStationNestedInput
   users?: Prisma.UserUpdateManyWithoutAssignedStationNestedInput
 }
@@ -771,7 +999,10 @@ export type PollingStationUncheckedUpdateWithoutIncidentsInput = {
   id?: Prisma.StringFieldUpdateOperationsInput | string
   code?: Prisma.StringFieldUpdateOperationsInput | string
   name?: Prisma.StringFieldUpdateOperationsInput | string
-  constituencyId?: Prisma.StringFieldUpdateOperationsInput | string
+  regionId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  constituencyId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  centreNo?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
+  stationNo?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   registeredVoters?: Prisma.IntFieldUpdateOperationsInput | number
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -779,10 +1010,67 @@ export type PollingStationUncheckedUpdateWithoutIncidentsInput = {
   users?: Prisma.UserUncheckedUpdateManyWithoutAssignedStationNestedInput
 }
 
+export type PollingStationCreateManyRegionInput = {
+  id?: string
+  code: string
+  name: string
+  constituencyId?: string | null
+  centreNo?: number | null
+  stationNo?: number | null
+  registeredVoters?: number
+  createdAt?: Date | string
+  updatedAt?: Date | string
+}
+
+export type PollingStationUpdateWithoutRegionInput = {
+  id?: Prisma.StringFieldUpdateOperationsInput | string
+  code?: Prisma.StringFieldUpdateOperationsInput | string
+  name?: Prisma.StringFieldUpdateOperationsInput | string
+  centreNo?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
+  stationNo?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
+  registeredVoters?: Prisma.IntFieldUpdateOperationsInput | number
+  createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  constituency?: Prisma.ConstituencyUpdateOneWithoutPollingStationsNestedInput
+  pinkSheets?: Prisma.PinkSheetUpdateManyWithoutPollingStationNestedInput
+  incidents?: Prisma.IncidentUpdateManyWithoutPollingStationNestedInput
+  users?: Prisma.UserUpdateManyWithoutAssignedStationNestedInput
+}
+
+export type PollingStationUncheckedUpdateWithoutRegionInput = {
+  id?: Prisma.StringFieldUpdateOperationsInput | string
+  code?: Prisma.StringFieldUpdateOperationsInput | string
+  name?: Prisma.StringFieldUpdateOperationsInput | string
+  constituencyId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  centreNo?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
+  stationNo?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
+  registeredVoters?: Prisma.IntFieldUpdateOperationsInput | number
+  createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  pinkSheets?: Prisma.PinkSheetUncheckedUpdateManyWithoutPollingStationNestedInput
+  incidents?: Prisma.IncidentUncheckedUpdateManyWithoutPollingStationNestedInput
+  users?: Prisma.UserUncheckedUpdateManyWithoutAssignedStationNestedInput
+}
+
+export type PollingStationUncheckedUpdateManyWithoutRegionInput = {
+  id?: Prisma.StringFieldUpdateOperationsInput | string
+  code?: Prisma.StringFieldUpdateOperationsInput | string
+  name?: Prisma.StringFieldUpdateOperationsInput | string
+  constituencyId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  centreNo?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
+  stationNo?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
+  registeredVoters?: Prisma.IntFieldUpdateOperationsInput | number
+  createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+}
+
 export type PollingStationCreateManyConstituencyInput = {
   id?: string
   code: string
   name: string
+  regionId?: string | null
+  centreNo?: number | null
+  stationNo?: number | null
   registeredVoters?: number
   createdAt?: Date | string
   updatedAt?: Date | string
@@ -792,9 +1080,12 @@ export type PollingStationUpdateWithoutConstituencyInput = {
   id?: Prisma.StringFieldUpdateOperationsInput | string
   code?: Prisma.StringFieldUpdateOperationsInput | string
   name?: Prisma.StringFieldUpdateOperationsInput | string
+  centreNo?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
+  stationNo?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   registeredVoters?: Prisma.IntFieldUpdateOperationsInput | number
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  region?: Prisma.RegionUpdateOneWithoutPollingStationsNestedInput
   pinkSheets?: Prisma.PinkSheetUpdateManyWithoutPollingStationNestedInput
   incidents?: Prisma.IncidentUpdateManyWithoutPollingStationNestedInput
   users?: Prisma.UserUpdateManyWithoutAssignedStationNestedInput
@@ -804,6 +1095,9 @@ export type PollingStationUncheckedUpdateWithoutConstituencyInput = {
   id?: Prisma.StringFieldUpdateOperationsInput | string
   code?: Prisma.StringFieldUpdateOperationsInput | string
   name?: Prisma.StringFieldUpdateOperationsInput | string
+  regionId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  centreNo?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
+  stationNo?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   registeredVoters?: Prisma.IntFieldUpdateOperationsInput | number
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -816,6 +1110,9 @@ export type PollingStationUncheckedUpdateManyWithoutConstituencyInput = {
   id?: Prisma.StringFieldUpdateOperationsInput | string
   code?: Prisma.StringFieldUpdateOperationsInput | string
   name?: Prisma.StringFieldUpdateOperationsInput | string
+  regionId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  centreNo?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
+  stationNo?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   registeredVoters?: Prisma.IntFieldUpdateOperationsInput | number
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -874,11 +1171,15 @@ export type PollingStationSelect<ExtArgs extends runtime.Types.Extensions.Intern
   id?: boolean
   code?: boolean
   name?: boolean
+  regionId?: boolean
   constituencyId?: boolean
+  centreNo?: boolean
+  stationNo?: boolean
   registeredVoters?: boolean
   createdAt?: boolean
   updatedAt?: boolean
-  constituency?: boolean | Prisma.ConstituencyDefaultArgs<ExtArgs>
+  region?: boolean | Prisma.PollingStation$regionArgs<ExtArgs>
+  constituency?: boolean | Prisma.PollingStation$constituencyArgs<ExtArgs>
   pinkSheets?: boolean | Prisma.PollingStation$pinkSheetsArgs<ExtArgs>
   incidents?: boolean | Prisma.PollingStation$incidentsArgs<ExtArgs>
   users?: boolean | Prisma.PollingStation$usersArgs<ExtArgs>
@@ -889,53 +1190,68 @@ export type PollingStationSelectCreateManyAndReturn<ExtArgs extends runtime.Type
   id?: boolean
   code?: boolean
   name?: boolean
+  regionId?: boolean
   constituencyId?: boolean
+  centreNo?: boolean
+  stationNo?: boolean
   registeredVoters?: boolean
   createdAt?: boolean
   updatedAt?: boolean
-  constituency?: boolean | Prisma.ConstituencyDefaultArgs<ExtArgs>
+  region?: boolean | Prisma.PollingStation$regionArgs<ExtArgs>
+  constituency?: boolean | Prisma.PollingStation$constituencyArgs<ExtArgs>
 }, ExtArgs["result"]["pollingStation"]>
 
 export type PollingStationSelectUpdateManyAndReturn<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetSelect<{
   id?: boolean
   code?: boolean
   name?: boolean
+  regionId?: boolean
   constituencyId?: boolean
+  centreNo?: boolean
+  stationNo?: boolean
   registeredVoters?: boolean
   createdAt?: boolean
   updatedAt?: boolean
-  constituency?: boolean | Prisma.ConstituencyDefaultArgs<ExtArgs>
+  region?: boolean | Prisma.PollingStation$regionArgs<ExtArgs>
+  constituency?: boolean | Prisma.PollingStation$constituencyArgs<ExtArgs>
 }, ExtArgs["result"]["pollingStation"]>
 
 export type PollingStationSelectScalar = {
   id?: boolean
   code?: boolean
   name?: boolean
+  regionId?: boolean
   constituencyId?: boolean
+  centreNo?: boolean
+  stationNo?: boolean
   registeredVoters?: boolean
   createdAt?: boolean
   updatedAt?: boolean
 }
 
-export type PollingStationOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "code" | "name" | "constituencyId" | "registeredVoters" | "createdAt" | "updatedAt", ExtArgs["result"]["pollingStation"]>
+export type PollingStationOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "code" | "name" | "regionId" | "constituencyId" | "centreNo" | "stationNo" | "registeredVoters" | "createdAt" | "updatedAt", ExtArgs["result"]["pollingStation"]>
 export type PollingStationInclude<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
-  constituency?: boolean | Prisma.ConstituencyDefaultArgs<ExtArgs>
+  region?: boolean | Prisma.PollingStation$regionArgs<ExtArgs>
+  constituency?: boolean | Prisma.PollingStation$constituencyArgs<ExtArgs>
   pinkSheets?: boolean | Prisma.PollingStation$pinkSheetsArgs<ExtArgs>
   incidents?: boolean | Prisma.PollingStation$incidentsArgs<ExtArgs>
   users?: boolean | Prisma.PollingStation$usersArgs<ExtArgs>
   _count?: boolean | Prisma.PollingStationCountOutputTypeDefaultArgs<ExtArgs>
 }
 export type PollingStationIncludeCreateManyAndReturn<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
-  constituency?: boolean | Prisma.ConstituencyDefaultArgs<ExtArgs>
+  region?: boolean | Prisma.PollingStation$regionArgs<ExtArgs>
+  constituency?: boolean | Prisma.PollingStation$constituencyArgs<ExtArgs>
 }
 export type PollingStationIncludeUpdateManyAndReturn<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
-  constituency?: boolean | Prisma.ConstituencyDefaultArgs<ExtArgs>
+  region?: boolean | Prisma.PollingStation$regionArgs<ExtArgs>
+  constituency?: boolean | Prisma.PollingStation$constituencyArgs<ExtArgs>
 }
 
 export type $PollingStationPayload<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   name: "PollingStation"
   objects: {
-    constituency: Prisma.$ConstituencyPayload<ExtArgs>
+    region: Prisma.$RegionPayload<ExtArgs> | null
+    constituency: Prisma.$ConstituencyPayload<ExtArgs> | null
     pinkSheets: Prisma.$PinkSheetPayload<ExtArgs>[]
     incidents: Prisma.$IncidentPayload<ExtArgs>[]
     users: Prisma.$UserPayload<ExtArgs>[]
@@ -944,7 +1260,10 @@ export type $PollingStationPayload<ExtArgs extends runtime.Types.Extensions.Inte
     id: string
     code: string
     name: string
-    constituencyId: string
+    regionId: string | null
+    constituencyId: string | null
+    centreNo: number | null
+    stationNo: number | null
     registeredVoters: number
     createdAt: Date
     updatedAt: Date
@@ -1342,7 +1661,8 @@ readonly fields: PollingStationFieldRefs;
  */
 export interface Prisma__PollingStationClient<T, Null = never, ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs, GlobalOmitOptions = {}> extends Prisma.PrismaPromise<T> {
   readonly [Symbol.toStringTag]: "PrismaPromise"
-  constituency<T extends Prisma.ConstituencyDefaultArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.ConstituencyDefaultArgs<ExtArgs>>): Prisma.Prisma__ConstituencyClient<runtime.Types.Result.GetResult<Prisma.$ConstituencyPayload<ExtArgs>, T, "findUniqueOrThrow", GlobalOmitOptions> | Null, Null, ExtArgs, GlobalOmitOptions>
+  region<T extends Prisma.PollingStation$regionArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.PollingStation$regionArgs<ExtArgs>>): Prisma.Prisma__RegionClient<runtime.Types.Result.GetResult<Prisma.$RegionPayload<ExtArgs>, T, "findUniqueOrThrow", GlobalOmitOptions> | null, null, ExtArgs, GlobalOmitOptions>
+  constituency<T extends Prisma.PollingStation$constituencyArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.PollingStation$constituencyArgs<ExtArgs>>): Prisma.Prisma__ConstituencyClient<runtime.Types.Result.GetResult<Prisma.$ConstituencyPayload<ExtArgs>, T, "findUniqueOrThrow", GlobalOmitOptions> | null, null, ExtArgs, GlobalOmitOptions>
   pinkSheets<T extends Prisma.PollingStation$pinkSheetsArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.PollingStation$pinkSheetsArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$PinkSheetPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
   incidents<T extends Prisma.PollingStation$incidentsArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.PollingStation$incidentsArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$IncidentPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
   users<T extends Prisma.PollingStation$usersArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.PollingStation$usersArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$UserPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
@@ -1378,7 +1698,10 @@ export interface PollingStationFieldRefs {
   readonly id: Prisma.FieldRef<"PollingStation", 'String'>
   readonly code: Prisma.FieldRef<"PollingStation", 'String'>
   readonly name: Prisma.FieldRef<"PollingStation", 'String'>
+  readonly regionId: Prisma.FieldRef<"PollingStation", 'String'>
   readonly constituencyId: Prisma.FieldRef<"PollingStation", 'String'>
+  readonly centreNo: Prisma.FieldRef<"PollingStation", 'Int'>
+  readonly stationNo: Prisma.FieldRef<"PollingStation", 'Int'>
   readonly registeredVoters: Prisma.FieldRef<"PollingStation", 'Int'>
   readonly createdAt: Prisma.FieldRef<"PollingStation", 'DateTime'>
   readonly updatedAt: Prisma.FieldRef<"PollingStation", 'DateTime'>
@@ -1780,6 +2103,44 @@ export type PollingStationDeleteManyArgs<ExtArgs extends runtime.Types.Extension
    * Limit how many PollingStations to delete.
    */
   limit?: number
+}
+
+/**
+ * PollingStation.region
+ */
+export type PollingStation$regionArgs<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
+  /**
+   * Select specific fields to fetch from the Region
+   */
+  select?: Prisma.RegionSelect<ExtArgs> | null
+  /**
+   * Omit specific fields from the Region
+   */
+  omit?: Prisma.RegionOmit<ExtArgs> | null
+  /**
+   * Choose, which related nodes to fetch as well
+   */
+  include?: Prisma.RegionInclude<ExtArgs> | null
+  where?: Prisma.RegionWhereInput
+}
+
+/**
+ * PollingStation.constituency
+ */
+export type PollingStation$constituencyArgs<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
+  /**
+   * Select specific fields to fetch from the Constituency
+   */
+  select?: Prisma.ConstituencySelect<ExtArgs> | null
+  /**
+   * Omit specific fields from the Constituency
+   */
+  omit?: Prisma.ConstituencyOmit<ExtArgs> | null
+  /**
+   * Choose, which related nodes to fetch as well
+   */
+  include?: Prisma.ConstituencyInclude<ExtArgs> | null
+  where?: Prisma.ConstituencyWhereInput
 }
 
 /**

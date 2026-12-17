@@ -1,6 +1,7 @@
 'use client'
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import { ElectionEvent, CANDIDATES_PRESIDENTIAL } from '../lib/events';
+import { pickPreferredPhotoUrl } from '../lib/candidate-photo';
 
 interface EventContextValue {
   selectedEvent:    ElectionEvent;
@@ -52,20 +53,24 @@ export function EventProvider({ children }: { children: React.ReactNode }) {
             totalVotingCenters: e.totalCenters || 0,
             reportingCenters: e.reportingCenters || 0,
             description: e.description || '',
-            candidates: (e.candidates || []).map((c: any) => ({
-              id: c.id,
-              name: c.name,
-              shortName: c.shortName,
-              code: c.code,
-              currentRole: c.currentRole || '',
-              colorClass: 'bg-emerald-500',
-              textClass: 'text-emerald-700',
-              borderClass: 'border-emerald-300',
-              bgLightClass: 'bg-emerald-50',
-              colorHex: c.colorHex || '#10b981',
-              photoUrl: c.photoUrl || '',
-              photoPath: c.photoPath || c.photoUrl || '',
-            }))
+            candidates: (e.candidates || []).map((c: any) => {
+              const preferredPhoto = pickPreferredPhotoUrl(c.photoUrl, c.photoPath);
+              return {
+                id: c.id,
+                name: c.name,
+                shortName: c.shortName,
+                code: c.code,
+                currentRole: c.currentRole || '',
+                colorClass: 'bg-emerald-500',
+                textClass: 'text-emerald-700',
+                borderClass: 'border-emerald-300',
+                bgLightClass: 'bg-emerald-50',
+                colorHex: c.colorHex || '#10b981',
+                photoUrl: preferredPhoto,
+                photoPath: preferredPhoto || c.photoPath || '',
+                ballotPosition: c.ballotPosition,
+              };
+            })
           }));
 
           setAllEvents(mapped);

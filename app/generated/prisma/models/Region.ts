@@ -183,6 +183,7 @@ export type RegionWhereInput = {
   createdAt?: Prisma.DateTimeFilter<"Region"> | Date | string
   updatedAt?: Prisma.DateTimeFilter<"Region"> | Date | string
   constituencies?: Prisma.ConstituencyListRelationFilter
+  pollingStations?: Prisma.PollingStationListRelationFilter
   users?: Prisma.UserListRelationFilter
   certifications?: Prisma.RegionalCertificationListRelationFilter
 }
@@ -194,6 +195,7 @@ export type RegionOrderByWithRelationInput = {
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
   constituencies?: Prisma.ConstituencyOrderByRelationAggregateInput
+  pollingStations?: Prisma.PollingStationOrderByRelationAggregateInput
   users?: Prisma.UserOrderByRelationAggregateInput
   certifications?: Prisma.RegionalCertificationOrderByRelationAggregateInput
 }
@@ -208,6 +210,7 @@ export type RegionWhereUniqueInput = Prisma.AtLeast<{
   createdAt?: Prisma.DateTimeFilter<"Region"> | Date | string
   updatedAt?: Prisma.DateTimeFilter<"Region"> | Date | string
   constituencies?: Prisma.ConstituencyListRelationFilter
+  pollingStations?: Prisma.PollingStationListRelationFilter
   users?: Prisma.UserListRelationFilter
   certifications?: Prisma.RegionalCertificationListRelationFilter
 }, "id" | "code" | "name">
@@ -241,6 +244,7 @@ export type RegionCreateInput = {
   createdAt?: Date | string
   updatedAt?: Date | string
   constituencies?: Prisma.ConstituencyCreateNestedManyWithoutRegionInput
+  pollingStations?: Prisma.PollingStationCreateNestedManyWithoutRegionInput
   users?: Prisma.UserCreateNestedManyWithoutAssignedRegionInput
   certifications?: Prisma.RegionalCertificationCreateNestedManyWithoutRegionInput
 }
@@ -252,6 +256,7 @@ export type RegionUncheckedCreateInput = {
   createdAt?: Date | string
   updatedAt?: Date | string
   constituencies?: Prisma.ConstituencyUncheckedCreateNestedManyWithoutRegionInput
+  pollingStations?: Prisma.PollingStationUncheckedCreateNestedManyWithoutRegionInput
   users?: Prisma.UserUncheckedCreateNestedManyWithoutAssignedRegionInput
   certifications?: Prisma.RegionalCertificationUncheckedCreateNestedManyWithoutRegionInput
 }
@@ -263,6 +268,7 @@ export type RegionUpdateInput = {
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   constituencies?: Prisma.ConstituencyUpdateManyWithoutRegionNestedInput
+  pollingStations?: Prisma.PollingStationUpdateManyWithoutRegionNestedInput
   users?: Prisma.UserUpdateManyWithoutAssignedRegionNestedInput
   certifications?: Prisma.RegionalCertificationUpdateManyWithoutRegionNestedInput
 }
@@ -274,6 +280,7 @@ export type RegionUncheckedUpdateInput = {
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   constituencies?: Prisma.ConstituencyUncheckedUpdateManyWithoutRegionNestedInput
+  pollingStations?: Prisma.PollingStationUncheckedUpdateManyWithoutRegionNestedInput
   users?: Prisma.UserUncheckedUpdateManyWithoutAssignedRegionNestedInput
   certifications?: Prisma.RegionalCertificationUncheckedUpdateManyWithoutRegionNestedInput
 }
@@ -350,6 +357,22 @@ export type RegionUpdateOneRequiredWithoutConstituenciesNestedInput = {
   update?: Prisma.XOR<Prisma.XOR<Prisma.RegionUpdateToOneWithWhereWithoutConstituenciesInput, Prisma.RegionUpdateWithoutConstituenciesInput>, Prisma.RegionUncheckedUpdateWithoutConstituenciesInput>
 }
 
+export type RegionCreateNestedOneWithoutPollingStationsInput = {
+  create?: Prisma.XOR<Prisma.RegionCreateWithoutPollingStationsInput, Prisma.RegionUncheckedCreateWithoutPollingStationsInput>
+  connectOrCreate?: Prisma.RegionCreateOrConnectWithoutPollingStationsInput
+  connect?: Prisma.RegionWhereUniqueInput
+}
+
+export type RegionUpdateOneWithoutPollingStationsNestedInput = {
+  create?: Prisma.XOR<Prisma.RegionCreateWithoutPollingStationsInput, Prisma.RegionUncheckedCreateWithoutPollingStationsInput>
+  connectOrCreate?: Prisma.RegionCreateOrConnectWithoutPollingStationsInput
+  upsert?: Prisma.RegionUpsertWithoutPollingStationsInput
+  disconnect?: Prisma.RegionWhereInput | boolean
+  delete?: Prisma.RegionWhereInput | boolean
+  connect?: Prisma.RegionWhereUniqueInput
+  update?: Prisma.XOR<Prisma.XOR<Prisma.RegionUpdateToOneWithWhereWithoutPollingStationsInput, Prisma.RegionUpdateWithoutPollingStationsInput>, Prisma.RegionUncheckedUpdateWithoutPollingStationsInput>
+}
+
 export type RegionCreateNestedOneWithoutUsersInput = {
   create?: Prisma.XOR<Prisma.RegionCreateWithoutUsersInput, Prisma.RegionUncheckedCreateWithoutUsersInput>
   connectOrCreate?: Prisma.RegionCreateOrConnectWithoutUsersInput
@@ -386,6 +409,7 @@ export type RegionCreateWithoutConstituenciesInput = {
   name: string
   createdAt?: Date | string
   updatedAt?: Date | string
+  pollingStations?: Prisma.PollingStationCreateNestedManyWithoutRegionInput
   users?: Prisma.UserCreateNestedManyWithoutAssignedRegionInput
   certifications?: Prisma.RegionalCertificationCreateNestedManyWithoutRegionInput
 }
@@ -396,6 +420,7 @@ export type RegionUncheckedCreateWithoutConstituenciesInput = {
   name: string
   createdAt?: Date | string
   updatedAt?: Date | string
+  pollingStations?: Prisma.PollingStationUncheckedCreateNestedManyWithoutRegionInput
   users?: Prisma.UserUncheckedCreateNestedManyWithoutAssignedRegionInput
   certifications?: Prisma.RegionalCertificationUncheckedCreateNestedManyWithoutRegionInput
 }
@@ -422,6 +447,7 @@ export type RegionUpdateWithoutConstituenciesInput = {
   name?: Prisma.StringFieldUpdateOperationsInput | string
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  pollingStations?: Prisma.PollingStationUpdateManyWithoutRegionNestedInput
   users?: Prisma.UserUpdateManyWithoutAssignedRegionNestedInput
   certifications?: Prisma.RegionalCertificationUpdateManyWithoutRegionNestedInput
 }
@@ -432,6 +458,67 @@ export type RegionUncheckedUpdateWithoutConstituenciesInput = {
   name?: Prisma.StringFieldUpdateOperationsInput | string
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  pollingStations?: Prisma.PollingStationUncheckedUpdateManyWithoutRegionNestedInput
+  users?: Prisma.UserUncheckedUpdateManyWithoutAssignedRegionNestedInput
+  certifications?: Prisma.RegionalCertificationUncheckedUpdateManyWithoutRegionNestedInput
+}
+
+export type RegionCreateWithoutPollingStationsInput = {
+  id?: string
+  code: string
+  name: string
+  createdAt?: Date | string
+  updatedAt?: Date | string
+  constituencies?: Prisma.ConstituencyCreateNestedManyWithoutRegionInput
+  users?: Prisma.UserCreateNestedManyWithoutAssignedRegionInput
+  certifications?: Prisma.RegionalCertificationCreateNestedManyWithoutRegionInput
+}
+
+export type RegionUncheckedCreateWithoutPollingStationsInput = {
+  id?: string
+  code: string
+  name: string
+  createdAt?: Date | string
+  updatedAt?: Date | string
+  constituencies?: Prisma.ConstituencyUncheckedCreateNestedManyWithoutRegionInput
+  users?: Prisma.UserUncheckedCreateNestedManyWithoutAssignedRegionInput
+  certifications?: Prisma.RegionalCertificationUncheckedCreateNestedManyWithoutRegionInput
+}
+
+export type RegionCreateOrConnectWithoutPollingStationsInput = {
+  where: Prisma.RegionWhereUniqueInput
+  create: Prisma.XOR<Prisma.RegionCreateWithoutPollingStationsInput, Prisma.RegionUncheckedCreateWithoutPollingStationsInput>
+}
+
+export type RegionUpsertWithoutPollingStationsInput = {
+  update: Prisma.XOR<Prisma.RegionUpdateWithoutPollingStationsInput, Prisma.RegionUncheckedUpdateWithoutPollingStationsInput>
+  create: Prisma.XOR<Prisma.RegionCreateWithoutPollingStationsInput, Prisma.RegionUncheckedCreateWithoutPollingStationsInput>
+  where?: Prisma.RegionWhereInput
+}
+
+export type RegionUpdateToOneWithWhereWithoutPollingStationsInput = {
+  where?: Prisma.RegionWhereInput
+  data: Prisma.XOR<Prisma.RegionUpdateWithoutPollingStationsInput, Prisma.RegionUncheckedUpdateWithoutPollingStationsInput>
+}
+
+export type RegionUpdateWithoutPollingStationsInput = {
+  id?: Prisma.StringFieldUpdateOperationsInput | string
+  code?: Prisma.StringFieldUpdateOperationsInput | string
+  name?: Prisma.StringFieldUpdateOperationsInput | string
+  createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  constituencies?: Prisma.ConstituencyUpdateManyWithoutRegionNestedInput
+  users?: Prisma.UserUpdateManyWithoutAssignedRegionNestedInput
+  certifications?: Prisma.RegionalCertificationUpdateManyWithoutRegionNestedInput
+}
+
+export type RegionUncheckedUpdateWithoutPollingStationsInput = {
+  id?: Prisma.StringFieldUpdateOperationsInput | string
+  code?: Prisma.StringFieldUpdateOperationsInput | string
+  name?: Prisma.StringFieldUpdateOperationsInput | string
+  createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  constituencies?: Prisma.ConstituencyUncheckedUpdateManyWithoutRegionNestedInput
   users?: Prisma.UserUncheckedUpdateManyWithoutAssignedRegionNestedInput
   certifications?: Prisma.RegionalCertificationUncheckedUpdateManyWithoutRegionNestedInput
 }
@@ -443,6 +530,7 @@ export type RegionCreateWithoutUsersInput = {
   createdAt?: Date | string
   updatedAt?: Date | string
   constituencies?: Prisma.ConstituencyCreateNestedManyWithoutRegionInput
+  pollingStations?: Prisma.PollingStationCreateNestedManyWithoutRegionInput
   certifications?: Prisma.RegionalCertificationCreateNestedManyWithoutRegionInput
 }
 
@@ -453,6 +541,7 @@ export type RegionUncheckedCreateWithoutUsersInput = {
   createdAt?: Date | string
   updatedAt?: Date | string
   constituencies?: Prisma.ConstituencyUncheckedCreateNestedManyWithoutRegionInput
+  pollingStations?: Prisma.PollingStationUncheckedCreateNestedManyWithoutRegionInput
   certifications?: Prisma.RegionalCertificationUncheckedCreateNestedManyWithoutRegionInput
 }
 
@@ -479,6 +568,7 @@ export type RegionUpdateWithoutUsersInput = {
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   constituencies?: Prisma.ConstituencyUpdateManyWithoutRegionNestedInput
+  pollingStations?: Prisma.PollingStationUpdateManyWithoutRegionNestedInput
   certifications?: Prisma.RegionalCertificationUpdateManyWithoutRegionNestedInput
 }
 
@@ -489,6 +579,7 @@ export type RegionUncheckedUpdateWithoutUsersInput = {
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   constituencies?: Prisma.ConstituencyUncheckedUpdateManyWithoutRegionNestedInput
+  pollingStations?: Prisma.PollingStationUncheckedUpdateManyWithoutRegionNestedInput
   certifications?: Prisma.RegionalCertificationUncheckedUpdateManyWithoutRegionNestedInput
 }
 
@@ -499,6 +590,7 @@ export type RegionCreateWithoutCertificationsInput = {
   createdAt?: Date | string
   updatedAt?: Date | string
   constituencies?: Prisma.ConstituencyCreateNestedManyWithoutRegionInput
+  pollingStations?: Prisma.PollingStationCreateNestedManyWithoutRegionInput
   users?: Prisma.UserCreateNestedManyWithoutAssignedRegionInput
 }
 
@@ -509,6 +601,7 @@ export type RegionUncheckedCreateWithoutCertificationsInput = {
   createdAt?: Date | string
   updatedAt?: Date | string
   constituencies?: Prisma.ConstituencyUncheckedCreateNestedManyWithoutRegionInput
+  pollingStations?: Prisma.PollingStationUncheckedCreateNestedManyWithoutRegionInput
   users?: Prisma.UserUncheckedCreateNestedManyWithoutAssignedRegionInput
 }
 
@@ -535,6 +628,7 @@ export type RegionUpdateWithoutCertificationsInput = {
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   constituencies?: Prisma.ConstituencyUpdateManyWithoutRegionNestedInput
+  pollingStations?: Prisma.PollingStationUpdateManyWithoutRegionNestedInput
   users?: Prisma.UserUpdateManyWithoutAssignedRegionNestedInput
 }
 
@@ -545,6 +639,7 @@ export type RegionUncheckedUpdateWithoutCertificationsInput = {
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   constituencies?: Prisma.ConstituencyUncheckedUpdateManyWithoutRegionNestedInput
+  pollingStations?: Prisma.PollingStationUncheckedUpdateManyWithoutRegionNestedInput
   users?: Prisma.UserUncheckedUpdateManyWithoutAssignedRegionNestedInput
 }
 
@@ -555,12 +650,14 @@ export type RegionUncheckedUpdateWithoutCertificationsInput = {
 
 export type RegionCountOutputType = {
   constituencies: number
+  pollingStations: number
   users: number
   certifications: number
 }
 
 export type RegionCountOutputTypeSelect<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   constituencies?: boolean | RegionCountOutputTypeCountConstituenciesArgs
+  pollingStations?: boolean | RegionCountOutputTypeCountPollingStationsArgs
   users?: boolean | RegionCountOutputTypeCountUsersArgs
   certifications?: boolean | RegionCountOutputTypeCountCertificationsArgs
 }
@@ -585,6 +682,13 @@ export type RegionCountOutputTypeCountConstituenciesArgs<ExtArgs extends runtime
 /**
  * RegionCountOutputType without action
  */
+export type RegionCountOutputTypeCountPollingStationsArgs<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
+  where?: Prisma.PollingStationWhereInput
+}
+
+/**
+ * RegionCountOutputType without action
+ */
 export type RegionCountOutputTypeCountUsersArgs<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   where?: Prisma.UserWhereInput
 }
@@ -604,6 +708,7 @@ export type RegionSelect<ExtArgs extends runtime.Types.Extensions.InternalArgs =
   createdAt?: boolean
   updatedAt?: boolean
   constituencies?: boolean | Prisma.Region$constituenciesArgs<ExtArgs>
+  pollingStations?: boolean | Prisma.Region$pollingStationsArgs<ExtArgs>
   users?: boolean | Prisma.Region$usersArgs<ExtArgs>
   certifications?: boolean | Prisma.Region$certificationsArgs<ExtArgs>
   _count?: boolean | Prisma.RegionCountOutputTypeDefaultArgs<ExtArgs>
@@ -636,6 +741,7 @@ export type RegionSelectScalar = {
 export type RegionOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "code" | "name" | "createdAt" | "updatedAt", ExtArgs["result"]["region"]>
 export type RegionInclude<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   constituencies?: boolean | Prisma.Region$constituenciesArgs<ExtArgs>
+  pollingStations?: boolean | Prisma.Region$pollingStationsArgs<ExtArgs>
   users?: boolean | Prisma.Region$usersArgs<ExtArgs>
   certifications?: boolean | Prisma.Region$certificationsArgs<ExtArgs>
   _count?: boolean | Prisma.RegionCountOutputTypeDefaultArgs<ExtArgs>
@@ -647,6 +753,7 @@ export type $RegionPayload<ExtArgs extends runtime.Types.Extensions.InternalArgs
   name: "Region"
   objects: {
     constituencies: Prisma.$ConstituencyPayload<ExtArgs>[]
+    pollingStations: Prisma.$PollingStationPayload<ExtArgs>[]
     users: Prisma.$UserPayload<ExtArgs>[]
     certifications: Prisma.$RegionalCertificationPayload<ExtArgs>[]
   }
@@ -1051,6 +1158,7 @@ readonly fields: RegionFieldRefs;
 export interface Prisma__RegionClient<T, Null = never, ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs, GlobalOmitOptions = {}> extends Prisma.PrismaPromise<T> {
   readonly [Symbol.toStringTag]: "PrismaPromise"
   constituencies<T extends Prisma.Region$constituenciesArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.Region$constituenciesArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$ConstituencyPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
+  pollingStations<T extends Prisma.Region$pollingStationsArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.Region$pollingStationsArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$PollingStationPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
   users<T extends Prisma.Region$usersArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.Region$usersArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$UserPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
   certifications<T extends Prisma.Region$certificationsArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.Region$certificationsArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$RegionalCertificationPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
   /**
@@ -1501,6 +1609,30 @@ export type Region$constituenciesArgs<ExtArgs extends runtime.Types.Extensions.I
   take?: number
   skip?: number
   distinct?: Prisma.ConstituencyScalarFieldEnum | Prisma.ConstituencyScalarFieldEnum[]
+}
+
+/**
+ * Region.pollingStations
+ */
+export type Region$pollingStationsArgs<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
+  /**
+   * Select specific fields to fetch from the PollingStation
+   */
+  select?: Prisma.PollingStationSelect<ExtArgs> | null
+  /**
+   * Omit specific fields from the PollingStation
+   */
+  omit?: Prisma.PollingStationOmit<ExtArgs> | null
+  /**
+   * Choose, which related nodes to fetch as well
+   */
+  include?: Prisma.PollingStationInclude<ExtArgs> | null
+  where?: Prisma.PollingStationWhereInput
+  orderBy?: Prisma.PollingStationOrderByWithRelationInput | Prisma.PollingStationOrderByWithRelationInput[]
+  cursor?: Prisma.PollingStationWhereUniqueInput
+  take?: number
+  skip?: number
+  distinct?: Prisma.PollingStationScalarFieldEnum | Prisma.PollingStationScalarFieldEnum[]
 }
 
 /**

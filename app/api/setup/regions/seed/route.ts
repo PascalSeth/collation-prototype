@@ -648,11 +648,12 @@ export async function POST() {
           for (const center of cData.centers) {
             await prisma.pollingStation.upsert({
               where: { code: center.code },
-              update: { name: center.name, registeredVoters: center.voters, constituencyId: constituency.id },
+              update: { name: center.name, registeredVoters: center.voters, regionId: region.id, constituencyId: constituency.id },
               create: {
                 name: center.name,
                 code: center.code,
                 registeredVoters: center.voters,
+                regionId: region.id,
                 constituencyId: constituency.id,
               },
             });

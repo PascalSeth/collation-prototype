@@ -1,5 +1,11 @@
 import { NextResponse } from 'next/server';
-import { createSupabaseAdmin } from '../../../lib/supabase/server';
+import { mkdir, writeFile } from 'fs/promises';
+import path from 'path';
+import {
+  createSupabaseAdmin,
+  getSupabaseUrl,
+  isSupabaseStorageConfigured,
+} from '../../../lib/supabase/server';
 import { IMAGES_BUCKET } from '../../../lib/candidate-photo';
 
 export async function POST(request: Request) {
@@ -7,7 +13,7 @@ export async function POST(request: Request) {
     let formData: FormData;
     try {
       formData = await request.formData();
-    } catch (parseErr: any) {
+    } catch (parseErr: unknown) {
       console.error('FormData parsing error (likely body size exceeded limit):', parseErr);
       return NextResponse.json(
         { error: 'Image file is too large (exceeds maximum limit of 10MB). Please select a smaller or compressed file.' },
@@ -16,7 +22,8 @@ export async function POST(request: Request) {
     }
 
     const file = formData.get('file');
-    const folder = (formData.get('folder') as string) || 'general';
+    const rawFolder = (formData.get('folder') as string) || 'general';
+    const folder = rawFolder.replace(/[^a-zA-Z0-9_-]/g, '') || 'general';
 
     if (!(file instanceof File)) {
       return NextResponse.json({ error: 'Image file is required' }, { status: 400 });
@@ -34,44 +41,58 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'Image file must be 10 MB or smaller' }, { status: 400 });
     }
 
-    const supabase = createSupabaseAdmin();
-
-    // 1. Ensure the 'images' bucket exists and is public
-    const { data: buckets } = await supabase.storage.listBuckets();
-    if (!buckets?.some(b => b.name === IMAGES_BUCKET)) {
-      await supabase.storage.createBucket(IMAGES_BUCKET, { public: true });
-    }
-
-    // 2. Build unique filename
-    const ext = file.name.split('.').pop() || 'jpg';
-    const cleanName = file.name.replace(/[^a-zA-Z0-9]/g, '_').toLowerCase();
+    const ext = file.name.split('.').pop()?.replace(/[^a-zA-Z0-9]/g, '') || 'jpg';
+    const cleanName = file.name.replace(/\.[^.]+$/, '').replace(/[^a-zA-Z0-9]/g, '_').toLowerCase().slice(0, 40) || 'image';
     const fileName = `${folder}/${Date.now()}_${cleanName}.${ext}`;
     const buffer = Buffer.from(await file.arrayBuffer());
 
-    // 3. Upload file to Supabase Storage 'images' bucket
-    const { data, error } = await supabase.storage
-      .from(IMAGES_BUCKET)
-      .upload(fileName, buffer, {
-        contentType: file.type,
-        upsert: true,
-      });
+    // Primary: Upload to Supabase Storage when configured
+    if (isSupabaseStorageConfigured()) {
+      try {
+        const supabase = createSupabaseAdmin();
+        const baseUrl = getSupabaseUrl()!;
 
-    if (error) {
-      console.error('Supabase image upload error:', error);
-      return NextResponse.json({ error: 'Failed to upload image to Supabase Storage' }, { status: 500 });
+        const { data: buckets } = await supabase.storage.listBuckets();
+        if (!buckets?.some((b) => b.name === IMAGES_BUCKET)) {
+          await supabase.storage.createBucket(IMAGES_BUCKET, { public: true });
+        }
+
+        const { error } = await supabase.storage
+          .from(IMAGES_BUCKET)
+          .upload(fileName, buffer, {
+            contentType: file.type,
+            upsert: true,
+          });
+
+        if (!error) {
+          const publicUrl = `${baseUrl}/storage/v1/object/public/${IMAGES_BUCKET}/${fileName}`;
+          return NextResponse.json({
+            success: true,
+            bucket: IMAGES_BUCKET,
+            path: fileName,
+            url: publicUrl,
+          });
+        }
+
+        console.error('Supabase image upload error (falling back to local public/uploads):', error);
+      } catch (supaErr) {
+        console.error('Supabase storage unavailable (falling back to local public/uploads):', supaErr);
+      }
     }
 
-    // 4. Resolve public URL
-    const baseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-    const publicUrl = `${baseUrl}/storage/v1/object/public/${IMAGES_BUCKET}/${fileName}`;
+    // Fallback: Save into public/uploads/<folder>/
+    const localUrl = `/uploads/${fileName}`;
+    const fullDiskPath = path.join(process.cwd(), 'public', 'uploads', fileName);
+    await mkdir(path.dirname(fullDiskPath), { recursive: true });
+    await writeFile(fullDiskPath, buffer);
 
     return NextResponse.json({
       success: true,
-      bucket: IMAGES_BUCKET,
-      path: fileName,
-      url: publicUrl,
+      bucket: 'local',
+      path: localUrl,
+      url: localUrl,
     });
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error('Error uploading image:', error);
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
   }

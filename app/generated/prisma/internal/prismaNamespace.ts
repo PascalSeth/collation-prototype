@@ -1665,7 +1665,10 @@ export const PollingStationScalarFieldEnum = {
   id: 'id',
   code: 'code',
   name: 'name',
+  regionId: 'regionId',
   constituencyId: 'constituencyId',
+  centreNo: 'centreNo',
+  stationNo: 'stationNo',
   registeredVoters: 'registeredVoters',
   createdAt: 'createdAt',
   updatedAt: 'updatedAt'

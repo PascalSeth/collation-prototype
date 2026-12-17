@@ -1,25 +1,39 @@
 import { NextResponse } from 'next/server';
 import prisma from '../../../../lib/prisma';
-import { createSupabaseAdmin } from '../../../../lib/supabase/server';
+import { createSupabaseAdmin, isSupabaseStorageConfigured } from '../../../../lib/supabase/server';
 import {
   CANDIDATE_PHOTOS_BUCKET,
   resolveCandidatePhotoUrl,
 } from '../../../../lib/candidate-photo';
+import {
+  getSupabaseCandidatePhotoMap,
+  invalidateSupabasePhotoCache,
+  resolvePreferredCandidatePhoto,
+} from '../../../../lib/supabase/candidatePhotos';
 
-function mapCandidate(c: {
-  id: string;
-  name: string;
-  shortName: string;
-  code: string;
-  currentRole: string;
-  colorHex: string;
-  photoUrl: string | null;
-  events: {
-    eventId: string;
-    ballotPosition: number;
-    event: { name: string } | null;
-  }[];
-}) {
+function mapCandidate(
+  c: {
+    id: string;
+    name: string;
+    shortName: string;
+    code: string;
+    currentRole: string;
+    colorHex: string;
+    photoUrl: string | null;
+    events: {
+      eventId: string;
+      ballotPosition: number;
+      event: { name: string } | null;
+    }[];
+  },
+  supabasePhotoMap?: Map<string, string>
+) {
+  const preferredPhoto =
+    resolvePreferredCandidatePhoto(c.code, c.photoUrl, supabasePhotoMap) ||
+    resolveCandidatePhotoUrl(c.photoUrl) ||
+    c.photoUrl ||
+    '';
+
   return {
     id: c.id,
     name: c.name,
@@ -27,7 +41,7 @@ function mapCandidate(c: {
     code: c.code,
     currentRole: c.currentRole || '',
     colorHex: c.colorHex,
-    photoUrl: resolveCandidatePhotoUrl(c.photoUrl) || c.photoUrl || '',
+    photoUrl: preferredPhoto,
     events: c.events.map(ec => ({
       eventId: ec.eventId,
       eventName: ec.event?.name || '',
@@ -36,19 +50,33 @@ function mapCandidate(c: {
   };
 }
 
-async function deleteStoredPhoto(photoUrl: string | null | undefined) {
-  if (!photoUrl) return;
+function extractSupabaseStoragePath(photoUrl: string): string | null {
+  const marker = `/storage/v1/object/public/${CANDIDATE_PHOTOS_BUCKET}/`;
+  const idx = photoUrl.indexOf(marker);
+  if (idx !== -1) {
+    return photoUrl.slice(idx + marker.length);
+  }
   if (
     photoUrl.startsWith('http://') ||
     photoUrl.startsWith('https://') ||
     photoUrl.startsWith('/')
   ) {
-    return;
+    return null;
   }
+  return photoUrl;
+}
+
+async function deleteStoredPhoto(photoUrl: string | null | undefined) {
+  if (!photoUrl) return;
+  const storagePath = extractSupabaseStoragePath(photoUrl);
+  if (!storagePath) return;
+
+  if (!isSupabaseStorageConfigured()) return;
 
   try {
     const supabase = createSupabaseAdmin();
-    await supabase.storage.from(CANDIDATE_PHOTOS_BUCKET).remove([photoUrl]);
+    await supabase.storage.from(CANDIDATE_PHOTOS_BUCKET).remove([storagePath]);
+    invalidateSupabasePhotoCache();
   } catch (error) {
     console.error('Failed to delete candidate photo from storage:', error);
   }
@@ -67,7 +95,11 @@ export async function GET() {
       orderBy: { name: 'asc' },
     });
 
-    return NextResponse.json(dbCandidates.map(mapCandidate));
+    const supabasePhotoMap = await getSupabaseCandidatePhotoMap(
+      dbCandidates.map((c) => c.code)
+    );
+
+    return NextResponse.json(dbCandidates.map((c) => mapCandidate(c, supabasePhotoMap)));
   } catch (error) {
     console.error('Error getting candidates:', error);
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
@@ -193,6 +225,7 @@ export async function PUT(request: Request) {
       }
     }
 
+    invalidateSupabasePhotoCache();
     return NextResponse.json(updated);
   } catch (error) {
     console.error('Error updating candidate:', error);

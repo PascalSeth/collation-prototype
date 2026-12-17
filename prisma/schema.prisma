@@ -135,16 +135,17 @@ model EventCandidate {
 // ==============================================================================
 
 model Region {
-  id             String                  @id @default(cuid())
-  code           String                  @unique // e.g. "GAR", "ASH"
-  name           String                  @unique // e.g. "Greater Accra"
+  id              String                  @id @default(cuid())
+  code            String                  @unique // e.g. "GAR", "ASH"
+  name            String                  @unique // e.g. "Greater Accra"
   
-  constituencies Constituency[]
-  users          User[]
-  certifications RegionalCertification[]
+  constituencies  Constituency[]
+  pollingStations PollingStation[]
+  users           User[]
+  certifications  RegionalCertification[]
 
-  createdAt      DateTime                @default(now())
-  updatedAt      DateTime                @updatedAt
+  createdAt       DateTime                @default(now())
+  updatedAt       DateTime                @updatedAt
 }
 
 model Constituency {
@@ -166,11 +167,15 @@ model Constituency {
 
 model PollingStation {
   id               String          @id @default(cuid())
-  code             String          @unique // e.g. "C120401"
-  name             String          // e.g. "Bole Bamboi Center B"
-  constituencyId   String
-  constituency     Constituency    @relation(fields: [constituencyId], references: [id])
-  registeredVoters Int             @default(0)
+  code             String          @unique // e.g. "NC-PS-01", "C120401"
+  name             String          // e.g. "Ashanti Centre 1", "Bole Bamboi Center B"
+  regionId         String?
+  region           Region?         @relation(fields: [regionId], references: [id])
+  constituencyId   String?
+  constituency     Constituency?   @relation(fields: [constituencyId], references: [id])
+  centreNo         Int?            // Regional centre number (e.g. 1..4 within region)
+  stationNo        Int?            // National polling station number (e.g. 1..31)
+  registeredVoters Int             @default(0) // Max voters / Voters in album
 
   pinkSheets       PinkSheet[]
   incidents        Incident[]

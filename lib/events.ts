@@ -23,6 +23,7 @@ export interface Candidate {
   colorHex:     string;   // hex code for chart colors (e.g. '#10b981')
   photoPath?:   string;   // Supabase storage path
   photoUrl?:    string;   // Resolved display URL (from API or legacy local path)
+  ballotPosition?: number;
 }
 
 export interface ElectionEvent {

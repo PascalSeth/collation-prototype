@@ -366,14 +366,14 @@ export type ConstituencyMinOrderByAggregateInput = {
   updatedAt?: Prisma.SortOrder
 }
 
-export type ConstituencyScalarRelationFilter = {
-  is?: Prisma.ConstituencyWhereInput
-  isNot?: Prisma.ConstituencyWhereInput
-}
-
 export type ConstituencyNullableScalarRelationFilter = {
   is?: Prisma.ConstituencyWhereInput | null
   isNot?: Prisma.ConstituencyWhereInput | null
+}
+
+export type ConstituencyScalarRelationFilter = {
+  is?: Prisma.ConstituencyWhereInput
+  isNot?: Prisma.ConstituencyWhereInput
 }
 
 export type ConstituencyCreateNestedManyWithoutRegionInput = {
@@ -424,10 +424,12 @@ export type ConstituencyCreateNestedOneWithoutPollingStationsInput = {
   connect?: Prisma.ConstituencyWhereUniqueInput
 }
 
-export type ConstituencyUpdateOneRequiredWithoutPollingStationsNestedInput = {
+export type ConstituencyUpdateOneWithoutPollingStationsNestedInput = {
   create?: Prisma.XOR<Prisma.ConstituencyCreateWithoutPollingStationsInput, Prisma.ConstituencyUncheckedCreateWithoutPollingStationsInput>
   connectOrCreate?: Prisma.ConstituencyCreateOrConnectWithoutPollingStationsInput
   upsert?: Prisma.ConstituencyUpsertWithoutPollingStationsInput
+  disconnect?: Prisma.ConstituencyWhereInput | boolean
+  delete?: Prisma.ConstituencyWhereInput | boolean
   connect?: Prisma.ConstituencyWhereUniqueInput
   update?: Prisma.XOR<Prisma.XOR<Prisma.ConstituencyUpdateToOneWithWhereWithoutPollingStationsInput, Prisma.ConstituencyUpdateWithoutPollingStationsInput>, Prisma.ConstituencyUncheckedUpdateWithoutPollingStationsInput>
 }

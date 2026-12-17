@@ -1,6 +1,12 @@
 import { NextResponse } from 'next/server';
 import prisma from '../../../../lib/prisma';
+import { hashPassword } from '../../../../lib/auth';
+import { sendAccountCredentialsEmail } from '../../../../lib/mailer';
 import { requireRoles } from '../../../../lib/serverAuth';
+
+function generateDefaultPassword(): string {
+  return `Pass#${Math.floor(100000 + Math.random() * 900000)}`;
+}
 
 const dbRoleToFeRole: Record<string, string> = {
   SUPER_ADMIN: 'Super Admin',
@@ -34,12 +40,15 @@ export async function GET() {
 
     const mappedUsers = users.map(u => ({
       id: u.customId || u.id,
+      realId: u.id,
+      username: u.customId || '',
       name: u.name,
       email: u.email,
       role: dbRoleToFeRole[u.role] || 'HQ Admin',
       status: u.status || 'Active',
       lastLogin: u.lastActiveAt ? u.lastActiveAt.toISOString().split('T')[0] : '',
       twoFA: u.twoFactorEnabled,
+      password: u.plainPassword || '',
     }));
 
     return NextResponse.json(mappedUsers);
@@ -54,14 +63,20 @@ export async function POST(request: Request) {
     const auth = await requireRoles(['SUPER_ADMIN']);
     if (auth.errorResponse) return auth.errorResponse;
 
-    const { name, email, role, twoFA } = await request.json();
+    const { name, email, username, password, role, twoFA } = await request.json();
 
     if (!name || !email) {
       return NextResponse.json({ error: 'Name and email are required' }, { status: 400 });
     }
 
     const dbRole = feRoleToDbRole[role] || 'HQ_ADMIN';
-    const customId = `NDC-U-${String(Date.now()).slice(-4)}`;
+    const customId = typeof username === 'string' && username.trim()
+      ? username.trim()
+      : `NDC-U-${String(Date.now()).slice(-4)}`;
+    const finalPassword = typeof password === 'string' && password.trim()
+      ? password.trim()
+      : generateDefaultPassword();
+    const passwordHash = await hashPassword(finalPassword);
 
     const newUser = await prisma.user.create({
       data: {
@@ -70,13 +85,26 @@ export async function POST(request: Request) {
         role: dbRole,
         twoFactorEnabled: !!twoFA,
         customId,
+        plainPassword: finalPassword,
+        passwordHash,
         status: 'Active',
       }
+    });
+
+    await sendAccountCredentialsEmail({
+      toEmail: email,
+      agentName: name,
+      customId,
+      password: finalPassword,
+      role: role || 'HQ Admin',
     });
 
     return NextResponse.json(newUser);
   } catch (error: any) {
     console.error('Error creating system user:', error);
+    if (error.code === 'P2002') {
+      return NextResponse.json({ error: 'A user with this email or username already exists.' }, { status: 400 });
+    }
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
   }
 }
@@ -86,7 +114,7 @@ export async function PUT(request: Request) {
     const auth = await requireRoles(['SUPER_ADMIN']);
     if (auth.errorResponse) return auth.errorResponse;
 
-    const { id, name, email, role, twoFA } = await request.json();
+    const { id, name, email, username, password, role, twoFA, resetCredentials } = await request.json();
 
     if (!id) {
       return NextResponse.json({ error: 'User ID is required' }, { status: 400 });
@@ -105,19 +133,49 @@ export async function PUT(request: Request) {
       return NextResponse.json({ error: 'User not found' }, { status: 404 });
     }
 
+    const dataToUpdate: any = {
+      name,
+      email,
+      role: feRoleToDbRole[role] || user.role,
+      twoFactorEnabled: !!twoFA,
+    };
+
+    if (typeof username === 'string' && username.trim()) {
+      dataToUpdate.customId = username.trim();
+    }
+
+    let newPassword: string | null = null;
+    if (resetCredentials) {
+      newPassword = generateDefaultPassword();
+      dataToUpdate.plainPassword = newPassword;
+      dataToUpdate.passwordHash = await hashPassword(newPassword);
+    } else if (typeof password === 'string' && password.trim()) {
+      newPassword = password.trim();
+      dataToUpdate.plainPassword = newPassword;
+      dataToUpdate.passwordHash = await hashPassword(newPassword);
+    }
+
     const updatedUser = await prisma.user.update({
       where: { id: user.id },
-      data: {
-        name,
-        email,
-        role: feRoleToDbRole[role] || user.role,
-        twoFactorEnabled: !!twoFA,
-      }
+      data: dataToUpdate
     });
+
+    if (resetCredentials && newPassword) {
+      await sendAccountCredentialsEmail({
+        toEmail: email || user.email,
+        agentName: name || user.name,
+        customId: updatedUser.customId || updatedUser.email,
+        password: newPassword,
+        role: role || dbRoleToFeRole[updatedUser.role] || 'HQ Admin',
+      });
+    }
 
     return NextResponse.json(updatedUser);
   } catch (error: any) {
     console.error('Error updating system user:', error);
+    if (error.code === 'P2002') {
+      return NextResponse.json({ error: 'A user with this email or username already exists.' }, { status: 400 });
+    }
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
   }
 }

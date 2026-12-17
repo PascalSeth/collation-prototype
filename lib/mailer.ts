@@ -11,27 +11,27 @@ const transporter = nodemailer.createTransport({
   },
 });
 
-interface AgentPinEmailParams {
+interface AccountCredentialsEmailParams {
   toEmail: string;
   agentName: string;
   customId: string;
-  eventPin: string;
+  password: string;
   role?: string;
   region?: string;
   constituency?: string;
   centerCode?: string;
 }
 
-export async function sendAgentPinEmail({
+export async function sendAccountCredentialsEmail({
   toEmail,
   agentName,
   customId,
-  eventPin,
+  password,
   role = 'Polling Agent / Observer',
   region = 'National',
   constituency = 'All Constituencies',
   centerCode = 'N/A'
-}: AgentPinEmailParams) {
+}: AccountCredentialsEmailParams) {
   const portalUrl = process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000/login';
 
   const htmlContent = `
@@ -48,8 +48,8 @@ export async function sendAgentPinEmail({
         .title { font-size: 20px; font-weight: 800; margin: 12px 0 4px 0; letter-spacing: -0.5px; }
         .subtitle { font-size: 12px; opacity: 0.85; margin: 0; font-weight: 500; }
         .content { padding: 28px; }
-        .pin-box { background: #f0fdf4; border: 2px dashed #10b981; border-radius: 14px; padding: 20px; text-align: center; margin: 20px 0; }
-        .pin-code { font-family: 'Courier New', Courier, monospace; font-size: 36px; font-weight: 900; letter-spacing: 8px; color: #065f46; margin: 8px 0; }
+        .cred-box { background: #f0fdf4; border: 2px dashed #10b981; border-radius: 14px; padding: 20px; text-align: center; margin: 20px 0; }
+        .cred-code { font-family: 'Courier New', Courier, monospace; font-size: 24px; font-weight: 900; letter-spacing: 2px; color: #065f46; margin: 6px 0; }
         .info-table { width: 100%; border-collapse: collapse; margin: 20px 0; font-size: 13px; }
         .info-table td { padding: 8px 12px; border-bottom: 1px solid #f1f5f9; }
         .info-table td.label { font-weight: 700; color: #64748b; width: 40%; }
@@ -63,24 +63,30 @@ export async function sendAgentPinEmail({
         <div class="header">
           <span class="badge">Electoral Surveillance</span>
           <h1 class="title">NDC Results Collation Access</h1>
-          <p class="subtitle">Official Agent Authentication Notice</p>
+          <p class="subtitle">Official Portal Login Credentials</p>
         </div>
         <div class="content">
           <p style="font-size: 14px; font-weight: 700; color: #334155; margin-top: 0;">Hello ${agentName},</p>
           <p style="font-size: 13px; color: #475569; line-height: 1.5;">
-            You have been assigned as an official election surveillance agent. Below is your <strong>System Auto-Generated 6-Digit Event Security PIN</strong> required to access the Results Collation Portal.
+            Your account for the <strong>NDC Results Collation Portal</strong> is ready. Use the username (or your email address) and password below to sign in.
           </p>
 
-          <div class="pin-box">
-            <span style="font-size: 10px; font-weight: 800; text-transform: uppercase; color: #047857; letter-spacing: 1px;">Your 6-Digit Event PIN</span>
-            <div class="pin-code">${eventPin}</div>
-            <span style="font-size: 11px; color: #059669; font-weight: 600;">No password required — Enter Username/Email &amp; PIN to log in</span>
+          <div class="cred-box">
+            <span style="font-size: 10px; font-weight: 800; text-transform: uppercase; color: #047857; letter-spacing: 1px;">Username</span>
+            <div class="cred-code">${customId}</div>
+            <span style="font-size: 10px; font-weight: 800; text-transform: uppercase; color: #047857; letter-spacing: 1px; display: block; margin-top: 12px;">Password</span>
+            <div class="cred-code">${password}</div>
+            <span style="font-size: 11px; color: #059669; font-weight: 600; display: block; margin-top: 8px;">Sign in with your Username (or Email) &amp; Password</span>
           </div>
 
           <table class="info-table">
             <tr>
-              <td class="label">Agent Badge ID:</td>
+              <td class="label">Username / Badge ID:</td>
               <td class="val">${customId}</td>
+            </tr>
+            <tr>
+              <td class="label">Email Address:</td>
+              <td class="val">${toEmail}</td>
             </tr>
             <tr>
               <td class="label">Assigned Role:</td>
@@ -99,7 +105,7 @@ export async function sendAgentPinEmail({
           <a href="${portalUrl}" class="cta-btn">Sign In to Results Portal</a>
         </div>
         <div class="footer">
-          NDC Results Collation Portal &bull; Confidential &bull; Do not share your PIN with unauthorized persons.
+          NDC Results Collation Portal &bull; Confidential &bull; Do not share your password with unauthorized persons.
         </div>
       </div>
     </body>
@@ -107,26 +113,26 @@ export async function sendAgentPinEmail({
   `;
 
   console.log(`\n======================================================`);
-  console.log(`📧 AUTOMATED AGENT EMAIL DISPATCHED via Nodemailer`);
+  console.log(`📧 AUTOMATED CREDENTIALS EMAIL DISPATCHED via Nodemailer`);
   console.log(`To: ${toEmail} (${agentName})`);
-  console.log(`Badge ID: ${customId}`);
-  console.log(`🔑 AUTO-GENERATED EVENT PIN: [ ${eventPin} ]`);
+  console.log(`Username / Badge ID: ${customId}`);
+  console.log(`🔑 PASSWORD: [ ${password} ]`);
   console.log(`======================================================\n`);
 
   if (!process.env.SMTP_USER) {
-    return { success: true, simulated: true, eventPin };
+    return { success: true, simulated: true, password };
   }
 
   try {
     const info = await transporter.sendMail({
       from: `"NDC Results Portal" <${process.env.SMTP_FROM || 'no-reply@ndc.gh'}>`,
       to: toEmail,
-      subject: `🔑 Your NDC Event Security PIN: ${eventPin} — Results Portal`,
+      subject: `Your NDC Results Portal Login Credentials — ${customId}`,
       html: htmlContent,
     });
-    return { success: true, messageId: info.messageId, eventPin };
+    return { success: true, messageId: info.messageId, password };
   } catch (error: any) {
     console.error('Nodemailer send error:', error);
-    return { success: true, error: error.message, simulated: true, eventPin };
+    return { success: true, error: error.message, simulated: true, password };
   }
 }

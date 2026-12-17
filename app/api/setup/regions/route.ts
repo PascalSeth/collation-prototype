@@ -8,11 +8,15 @@ export async function GET() {
       include: {
         constituencies: {
           include: {
-            _count: {
-              select: { pollingStations: true }
+            pollingStations: {
+              select: { id: true, registeredVoters: true }
             }
           },
           orderBy: { name: 'asc' }
+        },
+        pollingStations: {
+          where: { constituencyId: null },
+          orderBy: [{ stationNo: 'asc' }, { centreNo: 'asc' }, { name: 'asc' }],
         },
         users: {
           where: { role: 'REGIONAL_COORD' }
@@ -22,14 +26,35 @@ export async function GET() {
     });
 
     const mappedRegions = dbRegions.map(r => {
-      const centersCount = r.constituencies.reduce((sum, c) => sum + c._count.pollingStations, 0);
+      const constituencyCentersCount = r.constituencies.reduce((sum, c) => sum + c.pollingStations.length, 0);
+      const directCentersCount = r.pollingStations.length;
+      const centersCount = constituencyCentersCount + directCentersCount;
+
+      const constituencyMaxVoters = r.constituencies.reduce(
+        (sum, c) => sum + c.pollingStations.reduce((s, ps) => s + (ps.registeredVoters || 0), 0),
+        0
+      );
+      const directMaxVoters = r.pollingStations.reduce((sum, ps) => sum + (ps.registeredVoters || 0), 0);
+      const maxVoters = constituencyMaxVoters + directMaxVoters;
+
       const coordinatorName = r.users[0]?.name || '';
 
       const constituenciesList = r.constituencies.map(c => ({
         id: c.id,
         code: c.code,
         name: c.name,
-        centersCount: c._count.pollingStations,
+        centersCount: c.pollingStations.length,
+        maxVoters: c.pollingStations.reduce((s, ps) => s + (ps.registeredVoters || 0), 0),
+      }));
+
+      const directCentersList = r.pollingStations.map(ps => ({
+        id: ps.id,
+        code: ps.code,
+        name: ps.name,
+        centreNo: ps.centreNo,
+        stationNo: ps.stationNo,
+        registeredVoters: ps.registeredVoters,
+        regionId: r.id,
       }));
 
       return {
@@ -38,7 +63,10 @@ export async function GET() {
         name: r.name,
         constituencies: r.constituencies.length,
         constituenciesList,
+        directCenters: directCentersCount,
+        directCentersList,
         centers: centersCount,
+        maxVoters,
         coordinator: coordinatorName,
         submitted: 0,
         pending: centersCount,
@@ -187,7 +215,11 @@ export async function DELETE(request: Request) {
       return NextResponse.json({ error: 'Region ID is required' }, { status: 400 });
     }
 
-    // Unlink constituencies first or let Prisma cascade if defined
+    // Unlink direct regional voting centers & constituencies first
+    await prisma.pollingStation.deleteMany({
+      where: { regionId: id }
+    });
+
     await prisma.constituency.deleteMany({
       where: { regionId: id }
     });

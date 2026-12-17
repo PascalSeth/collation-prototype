@@ -1,13 +1,32 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
-import { ResponsiveContainer, PieChart, Pie, Cell, Tooltip } from 'recharts';
+import React, { useState, useEffect, useMemo } from 'react';
+import {
+  ResponsiveContainer,
+  BarChart,
+  Bar,
+  XAxis,
+  YAxis,
+  CartesianGrid,
+  Tooltip,
+  Cell,
+} from 'recharts';
 import { Candidate } from '../lib/events';
-import { resolveCandidatePhotoUrl } from '../lib/candidate-photo';
-import { PieChart as PieIcon, BarChart2, Award, CheckCircle2, TrendingUp, Users } from 'lucide-react';
+import {
+  BarChart3,
+  ListOrdered,
+  Search,
+  ChevronDown,
+  ChevronUp,
+  X,
+} from 'lucide-react';
+import CandidateAvatar from './CandidateAvatar';
+import { isFocusCandidate, FOCUS_CANDIDATE } from '../lib/focusCandidate';
+
+export { CandidateAvatar };
 
 interface Props {
-  candidates: Candidate[];
+  candidates: (Candidate & { ballotPosition?: number })[];
   getNationalVotes: (cid: string) => number;
   totalVotes: number;
   reportingCenters?: number;
@@ -16,336 +35,392 @@ interface Props {
   totalRegistered?: number;
 }
 
-import CandidateAvatar from './CandidateAvatar';
-export { CandidateAvatar };
-
 export default function NationalPieChart({
   candidates,
   getNationalVotes,
   totalVotes,
   reportingCenters = 0,
-  totalCenters = 275,
+  totalCenters = 31,
   turnoutPct = '0.0',
   totalRegistered = 0,
 }: Props) {
-  const [activeIndex, setActiveIndex] = useState<number | null>(null);
-  const [viewMode, setViewMode] = useState<'pie' | 'bar'>('pie');
+  const [viewMode, setViewMode] = useState<'list' | 'chart'>('list');
+  const [sortBy, setSortBy] = useState<'votes' | 'ballot'>('votes');
+  const [search, setSearch] = useState('');
+  const [showAll, setShowAll] = useState(false);
+  const [isMobile, setIsMobile] = useState(false);
   const [mounted, setMounted] = useState(false);
 
   useEffect(() => {
     setMounted(true);
+    const check = () => setIsMobile(window.innerWidth < 640);
+    check();
+    window.addEventListener('resize', check);
+    return () => window.removeEventListener('resize', check);
   }, []);
-
-  const chartData = candidates.map(c => {
-    const votes = getNationalVotes(c.id);
-    const pct = totalVotes > 0 ? (votes / totalVotes) * 100 : 0;
-    return {
-      id: c.id,
-      name: c.shortName,
-      fullName: c.name,
-      code: c.code,
-      role: c.currentRole,
-      value: votes,
-      pct,
-      color: c.colorHex || '#10b981',
-      candidate: c,
-    };
-  });
 
   const hasVotes = totalVotes > 0;
 
-  // Recharts requires positive values to render pie slices; when 0 votes exist, render equal placeholder sectors
-  const pieRenderData = hasVotes
-    ? chartData
-    : candidates.map(c => ({
+  const candidateRows = useMemo(() => {
+    const raw = candidates.map((c, idx) => {
+      const votes = getNationalVotes(c.id);
+      const pct = totalVotes > 0 ? (votes / totalVotes) * 100 : 0;
+      const ballotPos = c.ballotPosition ?? idx + 1;
+      const isFocus = isFocusCandidate(c);
+      return {
         id: c.id,
+        ballotPosition: ballotPos,
+        label: isFocus ? `#8 NII TAN` : `#${String(ballotPos).padStart(2, '0')} ${c.shortName}`,
         name: c.shortName,
         fullName: c.name,
         code: c.code,
         role: c.currentRole,
-        value: 1, // equal segment placeholder
-        realValue: 0,
-        pct: 0,
-        color: c.colorHex || '#10b981',
+        value: votes,
+        pct,
+        color: isFocus ? FOCUS_CANDIDATE.accentHex : c.colorHex || '#10b981',
+        isFocus,
         candidate: c,
-        isZeroPlaceholder: true,
-      }));
+      };
+    });
 
-  const leader = candidates.reduce(
-    (best, c) => (getNationalVotes(c.id) > getNationalVotes(best?.id || '') ? c : best),
-    candidates[0]
-  );
-  const leaderVotes = leader ? getNationalVotes(leader.id) : 0;
-  const leaderPct = totalVotes > 0 ? ((leaderVotes / totalVotes) * 100).toFixed(1) : '0.0';
+    // Attach competition rank when votes exist
+    const ranked = [...raw].sort((a, b) => b.value - a.value || a.ballotPosition - b.ballotPosition);
+    const rankMap = new Map<string, number>();
+    ranked.forEach((r) => {
+      const rank = ranked.filter((x) => x.value > r.value).length + 1;
+      rankMap.set(r.id, rank);
+    });
 
-  // Custom Tooltip for Recharts Pie
-  const CustomTooltip = ({ active, payload }: any) => {
-    if (active && payload && payload.length) {
-      const data = payload[0].payload;
-      const candidate: Candidate = data.candidate;
-      const displayVotes = data.isZeroPlaceholder ? 0 : (data.realValue !== undefined ? data.realValue : data.value);
-      const displayPct = data.pct.toFixed(1);
+    return raw.map((r) => ({
+      ...r,
+      rank: hasVotes ? rankMap.get(r.id) ?? null : null,
+    }));
+  }, [candidates, getNationalVotes, totalVotes, hasVotes]);
 
-      return (
-        <div className="relative z-[99999] bg-slate-900/95 border-2 border-slate-700/80 p-3.5 rounded-2xl shadow-2xl backdrop-blur-md text-white min-w-[200px] pointer-events-none">
-          <div className="flex items-center gap-2.5">
-            <CandidateAvatar candidate={candidate} size="md" />
-            <div className="min-w-0">
-              <p className="text-xs font-black text-white leading-tight truncate">{candidate.name}</p>
-              <p className="text-[10px] text-slate-400 mt-0.5 truncate">{candidate.currentRole}</p>
-            </div>
-          </div>
-          <div className="mt-2.5 pt-2 border-t border-slate-800 flex items-center justify-between">
-            <div>
-              <p className="text-[9px] uppercase tracking-wider font-extrabold text-slate-400">Votes Counted</p>
-              <p className="text-xs font-black text-emerald-400">{displayVotes.toLocaleString()}</p>
-            </div>
-            <div className="text-right">
-              <p className="text-[9px] uppercase tracking-wider font-extrabold text-slate-400">Share</p>
-              <p className="text-xs font-black text-white">{displayPct}%</p>
-            </div>
+  const sortedRows = useMemo(() => {
+    const copy = [...candidateRows];
+    if (sortBy === 'votes' && hasVotes) {
+      copy.sort((a, b) => b.value - a.value || a.ballotPosition - b.ballotPosition);
+    } else {
+      copy.sort((a, b) => a.ballotPosition - b.ballotPosition);
+    }
+    return copy;
+  }, [candidateRows, sortBy, hasVotes]);
+
+  const filteredRows = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return sortedRows;
+    return sortedRows.filter(
+      (r) =>
+        r.fullName.toLowerCase().includes(q) ||
+        r.name.toLowerCase().includes(q) ||
+        r.code.toLowerCase().includes(q) ||
+        String(r.ballotPosition) === q ||
+        `#${r.ballotPosition}` === q
+    );
+  }, [sortedRows, search]);
+
+  // Always make sure Ballot #8 is visible in the default slice
+  const visibleRows = useMemo(() => {
+    if (search.trim() || showAll) return filteredRows;
+    const top12 = filteredRows.slice(0, 12);
+    const hasFocus = top12.some((r) => r.isFocus);
+    if (hasFocus) return top12;
+    const focusRow = filteredRows.find((r) => r.isFocus);
+    return focusRow ? [focusRow, ...top12.slice(0, 11)] : top12;
+  }, [filteredRows, search, showAll]);
+
+  // Top 10 ranked candidates — always ensures Ballot #8 is included for direct comparison
+  const top10ChartData = useMemo(() => {
+    const ranked = [...candidateRows].sort((a, b) => b.value - a.value || a.ballotPosition - b.ballotPosition);
+    const top10 = ranked.slice(0, 10);
+    if (top10.some((r) => r.isFocus)) return top10;
+    const focusRow = ranked.find((r) => r.isFocus);
+    return focusRow ? [...top10.slice(0, 9), focusRow] : top10;
+  }, [candidateRows]);
+
+  const focusVotes = candidateRows.find((r) => r.isFocus)?.value ?? 0;
+  const maxCandidateVotes = Math.max(1, ...candidateRows.map((r) => r.value));
+
+  const CustomTooltip = ({ active, payload }: { active?: boolean; payload?: Array<{ payload: (typeof top10ChartData)[number] }> }) => {
+    if (!active || !payload || !payload.length) return null;
+    const d = payload[0].payload;
+    const gap = d.isFocus ? null : d.value - focusVotes;
+    return (
+      <div className="bg-slate-950/95 text-white border border-slate-800 px-3 py-2 rounded-xl shadow-2xl min-w-[175px] pointer-events-none">
+        <div className="flex items-center gap-2">
+          <CandidateAvatar candidate={d.candidate} size="xs" />
+          <div className="min-w-0">
+            <p className="text-[11px] font-extrabold text-white truncate">{d.fullName}</p>
+            <p className="text-[9px] text-slate-400">
+              Ballot #{d.ballotPosition} {d.rank ? `· Rank #${d.rank}` : ''}
+            </p>
           </div>
         </div>
-      );
-    }
-    return null;
+        <div className="mt-1.5 pt-1.5 border-t border-slate-800 flex items-center justify-between text-[11px] tabular-nums">
+          <span className={`font-black ${d.isFocus ? 'text-amber-400' : 'text-emerald-400'}`}>
+            {d.value.toLocaleString()} votes
+          </span>
+          <span className="font-bold text-slate-200">{d.pct.toFixed(1)}%</span>
+        </div>
+        {gap !== null && hasVotes && (
+          <p className="text-[9px] text-slate-400 mt-1 tabular-nums">
+            vs #8 Nii Tan:{' '}
+            <strong className={gap > 0 ? 'text-red-300' : 'text-emerald-300'}>
+              {gap > 0 ? `+${gap.toLocaleString()} ahead` : gap < 0 ? `${gap.toLocaleString()} behind` : 'Tied'}
+            </strong>
+          </p>
+        )}
+      </div>
+    );
   };
 
-  const activeCandidateData = activeIndex !== null ? chartData[activeIndex] : null;
-
   return (
-    <div className="bg-slate-900 rounded-2xl border border-slate-800 p-4 sm:p-5 shadow-lg relative overflow-hidden w-full font-sans">
-      {/* Background glow styling */}
-      <div className="absolute top-0 right-0 w-96 h-96 bg-emerald-500/5 rounded-full blur-3xl pointer-events-none" />
-
-      {/* Header section */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-5 relative z-10">
-        <div>
-          <div className="flex items-center gap-2">
-            <span className="inline-block w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-            <p className="text-[10px] sm:text-[11px] font-bold text-slate-400 uppercase tracking-wider">Provisional National Total</p>
-          </div>
-          <h2 className="text-lg sm:text-xl font-black text-white mt-0.5 flex items-center gap-2">
-            {totalVotes.toLocaleString()} <span className="text-xs font-normal text-slate-400">votes counted ({hasVotes ? '100.0%' : '0.0%'})</span>
+    <div className="bg-white rounded-xl border border-slate-200/80 shadow-2xs overflow-hidden w-full font-sans">
+      {/* Header Bar */}
+      <div className="px-3.5 py-2.5 border-b border-slate-100 flex items-center justify-between gap-2 flex-wrap">
+        <div className="flex items-center gap-2 min-w-0">
+          <h2 className="text-xs font-extrabold text-slate-900 tracking-tight">
+            Full 32-Candidate Field
           </h2>
+          <span className="text-[10px] font-bold text-slate-500 bg-slate-100 px-1.5 py-0.5 rounded-md tabular-nums">
+            {candidates.length}
+          </span>
         </div>
 
-        {/* Controls & Leader highlight */}
-        <div className="flex items-center gap-2.5 flex-wrap">
-          {hasVotes && leader ? (
-            <div className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-emerald-950/40 border border-emerald-800/60 text-emerald-300 shadow-sm">
-              <CandidateAvatar candidate={leader} size="sm" />
-              <div>
-                <div className="flex items-center gap-1">
-                  <Award size={11} className="text-emerald-400" />
-                  <p className="text-[11px] font-extrabold text-emerald-300">{leader.shortName} Leading</p>
-                </div>
-                <p className="text-[10px] text-emerald-400/80 font-medium">
-                  {leaderVotes.toLocaleString()} votes ({leaderPct}%)
-                </p>
-              </div>
-            </div>
-          ) : (
-            <div className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-slate-800/80 border border-slate-700 text-slate-300 shadow-sm">
-              <span className="w-2 h-2 rounded-full bg-amber-400 animate-ping" />
-              <div>
-                <p className="text-[11px] font-bold text-slate-200">Awaiting Return Results</p>
-                <p className="text-[9px] text-slate-400 font-medium">0 votes recorded (0.0%)</p>
-              </div>
-            </div>
-          )}
-
-          {/* Toggle View */}
-          <div className="flex items-center bg-slate-800/80 p-1 rounded-xl border border-slate-700 shrink-0">
-            <button
-              onClick={() => setViewMode('pie')}
-              className={`p-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1 border-0 cursor-pointer ${
-                viewMode === 'pie' ? 'bg-slate-700 text-white shadow-sm' : 'bg-transparent text-slate-400 hover:text-white'
-              }`}
-              title="Pie Chart View"
-            >
-              <PieIcon size={13} />
-            </button>
-            <button
-              onClick={() => setViewMode('bar')}
-              className={`p-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1 border-0 cursor-pointer ${
-                viewMode === 'bar' ? 'bg-slate-700 text-white shadow-sm' : 'bg-transparent text-slate-400 hover:text-white'
-              }`}
-              title="Bar Ranking View"
-            >
-              <BarChart2 size={13} />
-            </button>
-          </div>
+        <div className="flex items-center bg-slate-100 p-0.5 rounded-lg">
+          <button
+            type="button"
+            onClick={() => setViewMode('list')}
+            className={`px-2 py-1 rounded-md text-[10px] font-bold transition-all flex items-center gap-1 cursor-pointer ${
+              viewMode === 'list' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-500 hover:text-slate-700'
+            }`}
+          >
+            <ListOrdered size={11} />
+            <span>Standings</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setViewMode('chart')}
+            className={`px-2 py-1 rounded-md text-[10px] font-bold transition-all flex items-center gap-1 cursor-pointer ${
+              viewMode === 'chart' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-500 hover:text-slate-700'
+            }`}
+          >
+            <BarChart3 size={11} />
+            <span>Top 10 Chart</span>
+          </button>
         </div>
       </div>
 
-      {/* View mode contents */}
-      {viewMode === 'pie' ? (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-center">
-          {/* Recharts Pie Donut Display */}
-          <div className="lg:col-span-5 flex flex-col items-center justify-center relative min-h-[240px] z-20">
-            {mounted ? (
-              <ResponsiveContainer width="100%" height={240}>
-                <PieChart>
-                  <Pie
-                    data={pieRenderData}
-                    cx="50%"
-                    cy="50%"
-                    innerRadius={60}
-                    outerRadius={88}
-                    paddingAngle={4}
-                    dataKey="value"
-                    nameKey="name"
-                    onMouseEnter={(_, index) => setActiveIndex(index)}
-                    onMouseLeave={() => setActiveIndex(null)}
+      {/* Body */}
+      <div className="p-3">
+        {viewMode === 'list' ? (
+          <div className="space-y-2.5">
+            <div className="flex items-center gap-2">
+              <div className="relative flex-1">
+                <Search size={11} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
+                <input
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  placeholder="Find candidate or ballot #..."
+                  className="w-full h-7 pl-7 pr-6 bg-slate-50 border border-slate-200/80 rounded-lg text-[11px] text-slate-700 placeholder:text-slate-400 focus:outline-none focus:border-slate-900 focus:bg-white transition-colors"
+                />
+                {search && (
+                  <button
+                    type="button"
+                    onClick={() => setSearch('')}
+                    aria-label="Clear search"
+                    className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
                   >
-                    {pieRenderData.map((entry, index) => {
-                      const isHovered = activeIndex === index;
-                      const opacity = hasVotes ? 1 : 0.45;
-                      return (
-                        <Cell
-                          key={`cell-${index}`}
-                          fill={entry.color}
-                          fillOpacity={opacity}
-                          stroke="#0f172a"
-                          strokeWidth={isHovered ? 4 : 2}
-                          className="transition-all duration-300 cursor-pointer"
-                          style={{
-                            transform: isHovered ? 'scale(1.06)' : 'scale(1)',
-                            transformOrigin: 'center center',
-                          }}
-                        />
-                      );
-                    })}
-                  </Pie>
-                  <Tooltip wrapperStyle={{ zIndex: 99999, outline: 'none' }} content={<CustomTooltip />} />
-                </PieChart>
-              </ResponsiveContainer>
-            ) : (
-              <div className="w-40 h-40 rounded-full border-4 border-slate-800 border-t-emerald-500 animate-spin" />
-            )}
+                    <X size={11} />
+                  </button>
+                )}
+              </div>
 
-            {/* Donut Center Overlay */}
-            <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none text-center transition-all duration-200">
-              {activeCandidateData ? (
-                <>
-                  <p className="text-[10px] uppercase tracking-widest text-slate-400 font-extrabold max-w-[120px] truncate">{activeCandidateData.name}</p>
-                  <p className="text-lg font-black text-white leading-tight">{activeCandidateData.pct.toFixed(1)}%</p>
-                  <p className="text-[9px] text-emerald-400 font-bold uppercase mt-0.5">
-                    {activeCandidateData.value.toLocaleString()} votes
-                  </p>
-                </>
-              ) : (
-                <>
-                  <p className="text-[10px] uppercase tracking-widest text-slate-400 font-bold">Total Votes</p>
-                  <p className="text-base font-black text-white leading-tight">{totalVotes.toLocaleString()}</p>
-                  <p className="text-[9px] text-emerald-400 font-bold uppercase mt-0.5">
-                    {hasVotes ? '100.0% Provisional' : '0.0% Provisional'}
-                  </p>
-                </>
-              )}
-            </div>
-          </div>
-
-          {/* Candidate Grid Legend with Photos */}
-          <div className="lg:col-span-7 grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-            {chartData.map((item, idx) => {
-              const cand = item.candidate;
-              const isHovered = activeIndex === idx;
-              return (
-                <div
-                  key={cand.id}
-                  onMouseEnter={() => setActiveIndex(idx)}
-                  onMouseLeave={() => setActiveIndex(null)}
-                  className={`p-3 rounded-xl border transition-all cursor-pointer ${
-                    isHovered
-                      ? 'bg-slate-800/90 border-slate-600 shadow-md transform -translate-y-0.5'
-                      : 'bg-slate-800/40 border-slate-800 hover:bg-slate-800/70 hover:border-slate-700'
+              <div className="flex items-center bg-slate-100 p-0.5 rounded-lg shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setSortBy('votes')}
+                  className={`px-2 py-0.5 text-[10px] font-bold rounded-md transition-all cursor-pointer ${
+                    sortBy === 'votes' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-500 hover:text-slate-700'
                   }`}
                 >
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <CandidateAvatar candidate={cand} size="md" />
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center justify-between gap-1">
-                        <p className="text-[11px] font-bold text-white truncate">{cand.name}</p>
-                        <span className="text-[11px] font-extrabold text-white shrink-0">{item.pct.toFixed(1)}%</span>
-                      </div>
-                      <p className="text-[9px] text-slate-400 truncate">{cand.currentRole || cand.code}</p>
-
-                      <div className="mt-1.5 flex items-center justify-between gap-2">
-                        <span className="text-[10px] font-extrabold text-emerald-400 truncate">
-                          {item.value.toLocaleString()} <span className="text-[9px] text-slate-400 font-normal">votes ({item.pct.toFixed(1)}%)</span>
-                        </span>
-                        <span
-                          className="w-2.5 h-2.5 rounded-full shrink-0 border border-slate-700"
-                          style={{ backgroundColor: item.color }}
-                        />
-                      </div>
-
-                      {/* Mini bar inside card */}
-                      <div className="w-full bg-slate-950 rounded-full h-1.5 mt-1.5 overflow-hidden">
-                        <div
-                          className="h-full rounded-full transition-all duration-500"
-                          style={{ width: `${item.pct}%`, backgroundColor: item.color }}
-                        />
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </div>
-      ) : (
-        /* Bar Ranking View */
-        <div className="space-y-3">
-          {chartData.map((item) => {
-            const cand = item.candidate;
-            return (
-              <div key={cand.id} className="flex items-center gap-3 bg-slate-800/40 border border-slate-800 p-3 rounded-xl hover:bg-slate-800/70 transition-colors">
-                <CandidateAvatar candidate={cand} size="md" />
-                <div className="flex-1 min-w-0">
-                  <div className="flex items-center justify-between mb-1 gap-2">
-                    <div className="min-w-0 flex-1">
-                      <span className="text-xs font-extrabold text-white truncate block">{cand.name}</span>
-                      <span className="text-[10px] text-slate-400 font-medium truncate block">{cand.currentRole}</span>
-                    </div>
-                    <div className="flex items-center gap-2 shrink-0 text-right">
-                      <span className="text-xs font-bold text-slate-400">{item.pct.toFixed(1)}%</span>
-                      <span className="text-sm font-black text-white">{item.value.toLocaleString()} votes</span>
-                    </div>
-                  </div>
-                  <div className="h-2.5 bg-slate-950 rounded-full overflow-hidden p-0.5 border border-slate-800">
-                    <div
-                      className="h-full rounded-full transition-all duration-700"
-                      style={{ width: `${item.pct}%`, backgroundColor: item.color }}
-                    />
-                  </div>
-                </div>
+                  Votes
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSortBy('ballot')}
+                  className={`px-2 py-0.5 text-[10px] font-bold rounded-md transition-all cursor-pointer ${
+                    sortBy === 'ballot' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-500 hover:text-slate-700'
+                  }`}
+                >
+                  Ballot #
+                </button>
               </div>
-            );
-          })}
-        </div>
-      )}
+            </div>
 
-      {/* Meta Footer */}
-      <div className="mt-4 pt-3 border-t border-slate-800 flex items-center justify-between text-[10px] text-slate-400 font-medium flex-wrap gap-2">
-        <span className="flex items-center gap-1.5">
-          <CheckCircle2 size={12} className="text-emerald-400" />
-          Reporting Centers: <strong className="text-white">{reportingCenters.toLocaleString()} / {totalCenters.toLocaleString()}</strong>
-        </span>
-        <span className="flex items-center gap-1.5">
-          <TrendingUp size={12} className="text-emerald-400" />
-          Turnout: <strong className="text-white">{turnoutPct}%</strong>
-        </span>
-        {totalRegistered > 0 && (
-          <span className="flex items-center gap-1.5">
-            <Users size={12} className="text-emerald-400" />
-            Registered Voters: <strong className="text-white">{totalRegistered.toLocaleString()}</strong>
-          </span>
+            {visibleRows.length > 0 ? (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                {visibleRows.map((item) => {
+                  const barWidth = hasVotes ? Math.max(2, (item.value / maxCandidateVotes) * 100) : 0;
+                  const diffFromFocus = !item.isFocus && hasVotes ? item.value - focusVotes : null;
+                  return (
+                    <div
+                      key={item.id}
+                      className={`px-2.5 py-2 rounded-lg border transition-colors ${
+                        item.isFocus
+                          ? 'bg-amber-50/90 border-amber-300 ring-1 ring-amber-400/40'
+                          : 'bg-slate-50/50 border-slate-100 hover:border-slate-200 hover:bg-white'
+                      }`}
+                    >
+                      <div className="flex items-center gap-2">
+                        <span
+                          className={`w-6 text-center font-mono text-[9px] font-black rounded py-0.5 shrink-0 ${
+                            item.isFocus ? 'bg-amber-400 text-slate-950' : 'text-slate-400'
+                          }`}
+                        >
+                          #{String(item.ballotPosition).padStart(2, '0')}
+                        </span>
+                        <CandidateAvatar candidate={item.candidate} size="sm" />
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center justify-between gap-1.5">
+                            <div className="flex items-center gap-1 min-w-0">
+                              <p
+                                className={`text-[11px] truncate leading-tight ${
+                                  item.isFocus ? 'font-black text-slate-950' : 'font-bold text-slate-800'
+                                }`}
+                              >
+                                {item.fullName}
+                              </p>
+                            </div>
+                            <div className="flex items-baseline gap-1 shrink-0 tabular-nums">
+                              <span className="text-[11px] font-extrabold text-slate-900">
+                                {item.value.toLocaleString()}
+                              </span>
+                              <span className="text-[9px] font-semibold text-slate-400">
+                                {item.pct.toFixed(1)}%
+                              </span>
+                            </div>
+                          </div>
+                          <div className="flex items-center gap-2 mt-1">
+                            <div className="flex-1 h-1.5 bg-slate-200/70 rounded-full overflow-hidden">
+                              <div
+                                className="h-full rounded-full transition-all duration-500"
+                                style={{
+                                  width: `${barWidth}%`,
+                                  backgroundColor: item.isFocus ? '#d97706' : '#64748b',
+                                }}
+                              />
+                            </div>
+                            {diffFromFocus !== null && (
+                              <span
+                                className={`text-[9px] font-mono font-bold tabular-nums shrink-0 ${
+                                  diffFromFocus > 0
+                                    ? 'text-red-600'
+                                    : diffFromFocus < 0
+                                    ? 'text-emerald-700'
+                                    : 'text-slate-400'
+                                }`}
+                              >
+                                {diffFromFocus > 0 ? `+${diffFromFocus}` : diffFromFocus}
+                              </span>
+                            )}
+                            {item.isFocus && item.rank && (
+                              <span className="text-[9px] font-extrabold text-amber-800 shrink-0">
+                                Rank #{item.rank}
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            ) : (
+              <div className="py-6 text-center text-[11px] text-slate-400">
+                No candidates match &quot;{search}&quot;
+              </div>
+            )}
+
+            {!search.trim() && filteredRows.length > 12 && (
+              <button
+                type="button"
+                onClick={() => setShowAll((prev) => !prev)}
+                className="w-full py-1.5 bg-slate-50 hover:bg-slate-100 text-slate-600 font-bold text-[11px] rounded-lg border border-slate-200/80 transition-colors cursor-pointer flex items-center justify-center gap-1"
+              >
+                {showAll ? (
+                  <>
+                    <ChevronUp size={12} /> Show fewer
+                  </>
+                ) : (
+                  <>
+                    <ChevronDown size={12} /> Show all {filteredRows.length} candidates
+                  </>
+                )}
+              </button>
+            )}
+          </div>
+        ) : !hasVotes ? (
+          <div className="py-10 px-4 text-center space-y-1.5 bg-slate-50/70 rounded-xl border border-dashed border-slate-200">
+            <BarChart3 size={20} className="mx-auto text-slate-300" />
+            <p className="text-xs font-bold text-slate-600">Top 10 comparison activates on first pink sheet</p>
+            <p className="text-[11px] text-slate-400">
+              Ballot #8 Nii Tan is highlighted in gold against the top 10 contenders automatically.
+            </p>
+          </div>
+        ) : (
+          <div className="w-full" style={{ height: 300 }}>
+            {mounted ? (
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart
+                  data={top10ChartData}
+                  layout="vertical"
+                  margin={{ top: 4, right: 16, left: 0, bottom: 4 }}
+                  barCategoryGap="24%"
+                >
+                  <CartesianGrid stroke="#f1f5f9" strokeDasharray="3 3" horizontal={false} />
+                  <XAxis
+                    type="number"
+                    tick={{ fill: '#94a3b8', fontSize: 10, fontWeight: 600 }}
+                    axisLine={{ stroke: '#e2e8f0' }}
+                    tickLine={false}
+                  />
+                  <YAxis
+                    type="category"
+                    dataKey="label"
+                    width={isMobile ? 86 : 122}
+                    tick={{ fill: '#334155', fontSize: 10, fontWeight: 700 }}
+                    axisLine={false}
+                    tickLine={false}
+                  />
+                  <Tooltip cursor={{ fill: '#fef3c7', opacity: 0.45 }} content={<CustomTooltip />} />
+                  <Bar dataKey="value" radius={[0, 5, 5, 0]} background={{ fill: '#f8fafc', radius: 5 }}>
+                    {top10ChartData.map((entry) => (
+                      <Cell key={entry.id} fill={entry.isFocus ? '#d97706' : '#0f766e'} fillOpacity={entry.isFocus ? 1 : 0.72} />
+                    ))}
+                  </Bar>
+                </BarChart>
+              </ResponsiveContainer>
+            ) : (
+              <div className="h-full flex items-center justify-center">
+                <div className="w-7 h-7 rounded-full border-2 border-slate-200 border-t-emerald-600 animate-spin" />
+              </div>
+            )}
+          </div>
         )}
+      </div>
+
+      {/* Footer */}
+      <div className="px-3.5 py-2 bg-slate-50/70 border-t border-slate-100 flex items-center justify-between gap-2 text-[10px] text-slate-500 flex-wrap">
         <span>
-          DB Status: <strong className="text-emerald-400">Live Synchronized</strong>
+          Reporting: <strong className="text-slate-700 tabular-nums">{reportingCenters}/{totalCenters}</strong> centres
+        </span>
+        <span>
+          Turnout: <strong className="text-slate-700 tabular-nums">{turnoutPct}%</strong>
+          {totalRegistered > 0 && (
+            <span className="text-slate-400"> of {totalRegistered.toLocaleString()}</span>
+          )}
         </span>
       </div>
     </div>

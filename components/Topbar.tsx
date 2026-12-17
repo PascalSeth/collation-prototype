@@ -4,11 +4,12 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
   Bell, ChevronDown, CheckCircle2, ShieldAlert,
-  Radio, User, LogOut, Shield, AlertTriangle
+  Radio, User, LogOut, Shield, AlertTriangle, Menu
 } from 'lucide-react';
 import { useEvent } from '../lib/EventContext';
 import { ElectionEvent, EventType, EventStatus } from '../lib/events';
 import { ROLE_LABELS } from '../lib/rbac';
+import { FOCUS_CANDIDATE, getFocusCandidatePhotoUrl } from '../lib/focusCandidate';
 
 const statusConfig: Record<string, { color: string; dot: string }> = {
   Active:    { color: 'bg-emerald-500/20 text-emerald-300 border-emerald-500/30', dot: 'bg-emerald-400 animate-pulse' },
@@ -39,6 +40,7 @@ interface TopbarProps {
 function Topbar({ setIsMobileOpen }: TopbarProps) {
   const router = useRouter();
   const { selectedEvent, setSelectedEvent, allEvents } = useEvent();
+  const focusPhotoUrl = getFocusCandidatePhotoUrl(selectedEvent?.candidates);
   const [profile, setProfile] = useState<{ name: string; role: string; email: string } | null>(null);
   const [showEventPicker, setShowEventPicker] = useState(false);
   const [showNotifications, setShowNotifications] = useState(false);
@@ -126,30 +128,39 @@ function Topbar({ setIsMobileOpen }: TopbarProps) {
       </div>
 
       {/* Main bar */}
-      <div className="h-16 flex items-center justify-between px-4 sm:px-6 bg-gradient-to-r from-[#0A4925] to-slate-900 border-b border-green-800/50 shadow-lg shadow-green-950/30">
+      <div className="h-12 sm:h-14 flex items-center justify-between gap-2 px-3 sm:px-5 bg-gradient-to-r from-[#083d1f] to-slate-900 border-b border-emerald-900/60 shadow-sm">
 
-        {/* Left: hamburger + event selector */}
-        <div className="flex items-center gap-3">
+        {/* Left: mobile menu button + event selector */}
+        <div className="flex items-center gap-2 min-w-0">
+          <button
+            type="button"
+            onClick={() => setIsMobileOpen(true)}
+            aria-label="Open navigation menu"
+            className="md:hidden p-1.5 -ml-0.5 rounded-lg bg-white/10 hover:bg-white/15 text-white border border-white/10 transition-colors cursor-pointer shrink-0 flex items-center justify-center"
+          >
+            <Menu size={16} />
+          </button>
+
           {/* Event selector button */}
-          <div className="relative">
+          <div className="relative min-w-0">
             <button
               onClick={() => setShowEventPicker(!showEventPicker)}
-              className="flex items-center gap-2.5 bg-white/5 hover:bg-white/10 border border-green-700/30 hover:border-green-600/50 px-3 py-1.5 rounded-xl transition-all group cursor-pointer"
+              className="flex items-center gap-1.5 bg-white/5 hover:bg-white/10 border border-white/10 hover:border-emerald-500/40 px-2.5 py-1 rounded-lg transition-all group cursor-pointer max-w-full"
             >
-              <div className="flex items-center gap-1.5">
-                <span className={`w-2 h-2 rounded-full ${statusCfg.dot}`}></span>
-                <span className="text-white text-xs sm:text-sm font-bold tracking-tight max-w-[130px] sm:max-w-[240px] truncate">
+              <div className="flex items-center gap-1.5 min-w-0">
+                <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${statusCfg.dot}`}></span>
+                <span className="text-white text-[11px] sm:text-xs font-bold tracking-tight max-w-[155px] sm:max-w-[260px] truncate">
                   {selectedEvent.name}
                 </span>
               </div>
-              <ChevronDown size={14} className="text-green-300/70 group-hover:text-white transition-colors shrink-0" />
+              <ChevronDown size={12} className="text-emerald-300/70 group-hover:text-white transition-colors shrink-0" />
             </button>
 
             {/* Event Switcher Dropdown */}
             {showEventPicker && (
               <>
                 <div className="fixed inset-0 z-40" onClick={() => setShowEventPicker(false)} />
-                <div className="absolute left-0 mt-3 w-80 bg-gradient-to-b from-green-900 to-green-950 border border-green-700/40 rounded-2xl shadow-2xl shadow-green-950/50 z-50 overflow-hidden">
+                <div className="fixed sm:absolute left-3 right-3 sm:left-0 sm:right-auto mt-3 sm:w-80 bg-gradient-to-b from-green-900 to-green-950 border border-green-700/40 rounded-2xl shadow-2xl shadow-green-950/50 z-50 overflow-hidden">
                   <div className="px-4 py-3 bg-green-950/50 border-b border-green-800/40">
                     <p className="text-[10px] uppercase tracking-wider text-green-400 font-bold">Select Active Election Event</p>
                   </div>
@@ -212,7 +223,22 @@ function Topbar({ setIsMobileOpen }: TopbarProps) {
         </div>
 
         {/* Right */}
-        <div className="flex items-center gap-2 md:gap-3">
+        <div className="flex items-center gap-2 md:gap-2.5">
+
+          {/* Ballot #8 Campaign Focus Badge */}
+          <Link
+            href="/"
+            className="hidden sm:inline-flex items-center gap-1.5 pl-1 pr-2.5 py-0.5 rounded-full bg-amber-400/15 hover:bg-amber-400/25 border border-amber-400/35 text-amber-200 transition-colors no-underline shrink-0"
+            title="Ballot #8 · Ephraim Nii Tan Sackey — Overview"
+          >
+            <img
+              src={focusPhotoUrl}
+              alt={FOCUS_CANDIDATE.shortName}
+              className="w-5 h-5 rounded-full object-cover object-top border border-amber-300/60"
+            />
+            <span className="text-[10px] font-black text-amber-300">#{FOCUS_CANDIDATE.ballotPosition}</span>
+            <span className="text-[11px] font-bold text-white hidden md:inline">{FOCUS_CANDIDATE.shortName}</span>
+          </Link>
 
           {/* Progress widget */}
           <div 
@@ -234,9 +260,9 @@ function Topbar({ setIsMobileOpen }: TopbarProps) {
 
           {/* Live badge */}
           {selectedEvent.status === 'Active' && (
-            <div className="flex items-center gap-1.5 bg-green-500/10 border border-green-500/20 text-green-300 px-2.5 py-1.5 rounded-xl text-[11px] font-bold">
-              <Radio size={11} className="text-green-400 animate-pulse" />
-              <span className="hidden sm:inline">Live Collation</span>
+            <div className="hidden sm:flex items-center gap-1.5 bg-emerald-500/15 border border-emerald-500/25 text-emerald-300 px-2 py-1 rounded-lg text-[10px] font-bold">
+              <Radio size={10} className="text-emerald-400 animate-pulse" />
+              <span>Live</span>
             </div>
           )}
 
@@ -244,10 +270,10 @@ function Topbar({ setIsMobileOpen }: TopbarProps) {
           <div className="relative">
             <button
               onClick={() => setShowNotifications(!showNotifications)}
-              className="p-2 text-green-300 hover:bg-white/10 hover:text-white rounded-xl transition-colors relative cursor-pointer border-0 bg-transparent"
+              className="p-1.5 text-emerald-300 hover:bg-white/10 hover:text-white rounded-lg transition-colors relative cursor-pointer border-0 bg-transparent"
               title="Real-time Incident Alerts"
             >
-              <Bell size={18} />
+              <Bell size={16} />
               {uncheckedCount > 0 && (
                 <span className="absolute -top-1 -right-1 px-1.5 py-0.2 min-w-[18px] text-[9px] font-extrabold bg-red-500 text-white rounded-full ring-2 ring-green-900 leading-tight text-center animate-pulse">
                   {uncheckedCount}
@@ -258,7 +284,7 @@ function Topbar({ setIsMobileOpen }: TopbarProps) {
             {showNotifications && (
               <>
                 <div className="fixed inset-0 z-40" onClick={() => setShowNotifications(false)} />
-                <div className="absolute right-0 mt-3 w-80 bg-gradient-to-b from-green-900 to-green-950 border border-green-700/40 rounded-2xl shadow-2xl shadow-green-950/50 z-50 overflow-hidden">
+                <div className="fixed sm:absolute left-3 right-3 sm:left-auto sm:right-0 mt-3 sm:w-80 bg-gradient-to-b from-green-900 to-green-950 border border-green-700/40 rounded-2xl shadow-2xl shadow-green-950/50 z-50 overflow-hidden">
                   <div className="px-4 py-3 bg-green-950/50 border-b border-green-800/40 flex items-center justify-between">
                     <span className="font-bold text-white text-sm">Integrity Incidents</span>
                     <span className="text-[10px] bg-red-500/20 text-red-300 font-bold px-2 py-0.5 rounded-full border border-red-500/30">
@@ -315,20 +341,20 @@ function Topbar({ setIsMobileOpen }: TopbarProps) {
           </div>
 
           {/* User Profile Dropdown */}
-          <div className="relative flex items-center gap-2.5 border-l border-green-700/30 pl-3 md:pl-4">
+          <div className="relative flex items-center gap-2 border-l border-white/10 pl-2 sm:pl-3">
             <button
               onClick={() => setShowUserDropdown(!showUserDropdown)}
               className="flex items-center gap-2 text-left cursor-pointer group border-0 bg-transparent"
             >
               <div className="hidden lg:flex flex-col text-right">
-                <span className="text-xs font-bold text-white leading-none group-hover:text-green-300 transition-colors">
+                <span className="text-[11px] font-bold text-white leading-none group-hover:text-emerald-300 transition-colors">
                   {profile?.name || 'Loading...'}
                 </span>
-                <span className="text-[9px] text-green-400/70 font-bold uppercase mt-0.5 tracking-wider">
+                <span className="text-[9px] text-emerald-300/70 font-semibold uppercase mt-0.5 tracking-wider">
                   {ROLE_LABELS[profile?.role || ''] || profile?.role?.replace('_', ' ') || 'Observer'}
                 </span>
               </div>
-              <div className="w-9 h-9 rounded-full bg-gradient-to-tr from-green-500 to-green-700 text-white flex items-center justify-center font-bold text-xs shadow-lg shadow-green-900/50 ring-2 ring-green-700/30 group-hover:scale-105 transition-transform">
+              <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-gradient-to-tr from-emerald-500 to-emerald-700 text-white flex items-center justify-center font-bold text-[10px] shadow ring-1 ring-white/20 group-hover:scale-105 transition-transform">
                 {getInitials(profile?.name)}
               </div>
             </button>

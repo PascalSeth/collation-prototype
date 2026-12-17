@@ -1,5 +1,11 @@
 import { NextResponse } from 'next/server';
-import { createSupabaseAdmin } from '../../../../../lib/supabase/server';
+import { mkdir, writeFile } from 'fs/promises';
+import path from 'path';
+import {
+  createSupabaseAdmin,
+  getSupabaseUrl,
+  isSupabaseStorageConfigured,
+} from '../../../../../lib/supabase/server';
 import {
   buildCandidatePhotoPath,
   CANDIDATE_PHOTOS_BUCKET,
@@ -7,6 +13,7 @@ import {
   isAllowedCandidatePhotoType,
   MAX_PHOTO_BYTES,
 } from '../../../../../lib/candidate-photo';
+import { invalidateSupabasePhotoCache } from '../../../../../lib/supabase/candidatePhotos';
 
 export async function POST(request: Request) {
   try {
@@ -30,37 +37,50 @@ export async function POST(request: Request) {
     }
 
     if (file.size > MAX_PHOTO_BYTES) {
-      return NextResponse.json({ error: 'Photo must be 5 MB or smaller' }, { status: 400 });
+      return NextResponse.json({ error: 'Photo must be 10 MB or smaller' }, { status: 400 });
     }
 
     const extension = getCandidatePhotoExtension(file.type);
     const photoPath = buildCandidatePhotoPath(code.trim(), extension);
     const buffer = Buffer.from(await file.arrayBuffer());
 
-    const supabase = createSupabaseAdmin();
+    // Primary: Upload to Supabase Storage when configured
+    if (isSupabaseStorageConfigured()) {
+      try {
+        const supabase = createSupabaseAdmin();
+        const baseUrl = getSupabaseUrl()!;
 
-    // Ensure bucket exists and is public
-    const { data: buckets } = await supabase.storage.listBuckets();
-    if (!buckets?.some(b => b.name === CANDIDATE_PHOTOS_BUCKET)) {
-      await supabase.storage.createBucket(CANDIDATE_PHOTOS_BUCKET, { public: true });
+        const { data: buckets } = await supabase.storage.listBuckets();
+        if (!buckets?.some((b) => b.name === CANDIDATE_PHOTOS_BUCKET)) {
+          await supabase.storage.createBucket(CANDIDATE_PHOTOS_BUCKET, { public: true });
+        }
+
+        const { error } = await supabase.storage
+          .from(CANDIDATE_PHOTOS_BUCKET)
+          .upload(photoPath, buffer, {
+            contentType: file.type,
+            upsert: true,
+          });
+
+        if (!error) {
+          invalidateSupabasePhotoCache();
+          const publicUrl = `${baseUrl}/storage/v1/object/public/${CANDIDATE_PHOTOS_BUCKET}/${photoPath}`;
+          return NextResponse.json({ photoPath, photoUrl: publicUrl });
+        }
+
+        console.error('Supabase candidate photo upload error (falling back to local public/uploads):', error);
+      } catch (supaErr) {
+        console.error('Supabase storage unavailable (falling back to local public/uploads):', supaErr);
+      }
     }
 
-    const { error } = await supabase.storage
-      .from(CANDIDATE_PHOTOS_BUCKET)
-      .upload(photoPath, buffer, {
-        contentType: file.type,
-        upsert: true,
-      });
+    // Fallback: Save directly into public/uploads/candidates/ so uploads always work
+    const localRelPath = `/uploads/candidates/${photoPath}`;
+    const fullDiskPath = path.join(process.cwd(), 'public', 'uploads', 'candidates', photoPath);
+    await mkdir(path.dirname(fullDiskPath), { recursive: true });
+    await writeFile(fullDiskPath, buffer);
 
-    if (error) {
-      console.error('Supabase upload error:', error);
-      return NextResponse.json({ error: 'Failed to upload photo to Supabase storage' }, { status: 500 });
-    }
-
-    const baseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-    const publicUrl = `${baseUrl}/storage/v1/object/public/${CANDIDATE_PHOTOS_BUCKET}/${photoPath}`;
-
-    return NextResponse.json({ photoPath, photoUrl: publicUrl });
+    return NextResponse.json({ photoPath: localRelPath, photoUrl: localRelPath });
   } catch (error) {
     console.error('Error uploading candidate photo:', error);
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 });

@@ -5,13 +5,35 @@ export async function GET(request: Request) {
   try {
     const { searchParams } = new URL(request.url);
     const constituencyId = searchParams.get('constituencyId');
+    const regionId = searchParams.get('regionId');
+    const directOnly = searchParams.get('directOnly') === 'true';
     const eventId = searchParams.get('eventId');
 
-    const where: any = constituencyId ? { constituencyId } : {};
+    const where: any = {};
+    if (constituencyId) {
+      where.constituencyId = constituencyId;
+    } else if (regionId) {
+      if (directOnly) {
+        where.regionId = regionId;
+        where.constituencyId = null;
+      } else {
+        where.OR = [
+          { regionId },
+          { constituency: { regionId } },
+        ];
+      }
+    }
 
     const stations = await prisma.pollingStation.findMany({
       where,
       include: {
+        region: {
+          select: {
+            id: true,
+            name: true,
+            code: true,
+          },
+        },
         constituency: {
           select: {
             id: true,
@@ -38,7 +60,11 @@ export async function GET(request: Request) {
           },
         },
       },
-      orderBy: { name: 'asc' },
+      orderBy: [
+        { stationNo: 'asc' },
+        { centreNo: 'asc' },
+        { name: 'asc' },
+      ],
     });
 
     let excludedCodes: string[] = [];
@@ -55,7 +81,7 @@ export async function GET(request: Request) {
           if (ev.scope === 'CONSTITUENCY' || ev.name) {
             const q = (ev.name || '').toLowerCase();
             const matched = stations.filter(s =>
-              s.constituency.name && q.includes(s.constituency.name.toLowerCase())
+              s.constituency?.name && q.includes(s.constituency.name.toLowerCase())
             );
             if (matched.length > 0) {
               matchedCodes = matched.map(s => s.code);
@@ -79,21 +105,28 @@ export async function GET(request: Request) {
 
     const includeExcluded = searchParams.get('includeExcluded') === 'true';
 
-    const mapped = stations.map(s => ({
-      id: s.id,
-      code: s.code,
-      name: s.name,
-      registeredVoters: s.registeredVoters,
-      constituencyId: s.constituencyId,
-      constituencyName: s.constituency.name,
-      constituencyCode: s.constituency.code,
-      regionName: s.constituency.region.name,
-      pinkSheetsCount: s.pinkSheets.length,
-      hasSubmittedPinkSheet: s.pinkSheets.length > 0,
-      pinkSheetStatus: s.pinkSheets[0]?.status || null,
-      incidentsCount: s._count.incidents,
-      isExcluded: excludedCodes.includes(s.code),
-    }));
+    const mapped = stations.map(s => {
+      const resolvedRegion = s.region || s.constituency?.region || null;
+      return {
+        id: s.id,
+        code: s.code,
+        name: s.name,
+        centreNo: s.centreNo,
+        stationNo: s.stationNo,
+        registeredVoters: s.registeredVoters,
+        regionId: resolvedRegion?.id || s.regionId || '',
+        regionName: resolvedRegion?.name || '',
+        regionCode: resolvedRegion?.code || '',
+        constituencyId: s.constituencyId || null,
+        constituencyName: s.constituency?.name || '',
+        constituencyCode: s.constituency?.code || '',
+        pinkSheetsCount: s.pinkSheets.length,
+        hasSubmittedPinkSheet: s.pinkSheets.length > 0,
+        pinkSheetStatus: s.pinkSheets[0]?.status || null,
+        incidentsCount: s._count.incidents,
+        isExcluded: excludedCodes.includes(s.code),
+      };
+    });
 
     if (eventId && !includeExcluded && excludedCodes.length > 0) {
       const participatingOnly = mapped.filter(s => !s.isExcluded);
@@ -110,21 +143,35 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   try {
     const body = await request.json();
-    const { constituencyId, centers, name, code, registeredVoters } = body;
+    const { constituencyId, regionId, centers, name, code, registeredVoters, centreNo, stationNo } = body;
 
-    if (!constituencyId) {
-      return NextResponse.json({ error: 'Constituency ID is required' }, { status: 400 });
+    if (!constituencyId && !regionId) {
+      return NextResponse.json({ error: 'Either Region ID or Constituency ID is required' }, { status: 400 });
     }
 
-    const constituency = await prisma.constituency.findUnique({
-      where: { id: constituencyId },
-    });
+    let resolvedRegionId: string | null = regionId || null;
+    let resolvedConstituencyId: string | null = null;
 
-    if (!constituency) {
-      return NextResponse.json({ error: 'Constituency not found' }, { status: 404 });
+    if (constituencyId) {
+      const constituency = await prisma.constituency.findUnique({
+        where: { id: constituencyId },
+      });
+      if (!constituency) {
+        return NextResponse.json({ error: 'Constituency not found' }, { status: 404 });
+      }
+      resolvedConstituencyId = constituency.id;
+      resolvedRegionId = constituency.regionId;
+    } else if (regionId) {
+      const region = await prisma.region.findUnique({
+        where: { id: regionId },
+      });
+      if (!region) {
+        return NextResponse.json({ error: 'Region not found' }, { status: 404 });
+      }
+      resolvedRegionId = region.id;
     }
 
-    let createdCenters: any[] = [];
+    const createdCenters: any[] = [];
 
     // Bulk creation support
     if (Array.isArray(centers) && centers.length > 0) {
@@ -132,15 +179,20 @@ export async function POST(request: Request) {
         if (!item.name) continue;
         const cleanName = item.name.trim();
         const baseCode = (item.code || cleanName.toUpperCase().replace(/[^A-Z0-9]/g, '')).slice(0, 6);
-        const uniqueCode = `${baseCode}_${Math.floor(Math.random() * 900 + 100)}`;
-        const voters = parseInt(item.registeredVoters) || 500;
+        const uniqueCode = item.code ? item.code.trim().toUpperCase() : `${baseCode}_${Math.floor(Math.random() * 900 + 100)}`;
+        const voters = parseInt(item.registeredVoters) || 0;
+        const parsedCentreNo = item.centreNo !== undefined && item.centreNo !== '' ? parseInt(item.centreNo, 10) : null;
+        const parsedStationNo = item.stationNo !== undefined && item.stationNo !== '' ? parseInt(item.stationNo, 10) : null;
 
         const station = await prisma.pollingStation.create({
           data: {
             name: cleanName,
             code: uniqueCode,
             registeredVoters: voters,
-            constituencyId: constituency.id,
+            centreNo: Number.isNaN(parsedCentreNo) ? null : parsedCentreNo,
+            stationNo: Number.isNaN(parsedStationNo) ? null : parsedStationNo,
+            regionId: resolvedRegionId,
+            constituencyId: resolvedConstituencyId,
           },
         });
         createdCenters.push(station);
@@ -150,14 +202,19 @@ export async function POST(request: Request) {
       const cleanName = name.trim();
       const baseCode = (code || cleanName.toUpperCase().replace(/[^A-Z0-9]/g, '')).slice(0, 6);
       const uniqueCode = code ? code.trim().toUpperCase() : `${baseCode}_${Math.floor(Math.random() * 900 + 100)}`;
-      const voters = parseInt(registeredVoters) || 500;
+      const voters = parseInt(registeredVoters) || 0;
+      const parsedCentreNo = centreNo !== undefined && centreNo !== '' ? parseInt(centreNo, 10) : null;
+      const parsedStationNo = stationNo !== undefined && stationNo !== '' ? parseInt(stationNo, 10) : null;
 
       const station = await prisma.pollingStation.create({
         data: {
           name: cleanName,
           code: uniqueCode,
           registeredVoters: voters,
-          constituencyId: constituency.id,
+          centreNo: Number.isNaN(parsedCentreNo) ? null : parsedCentreNo,
+          stationNo: Number.isNaN(parsedStationNo) ? null : parsedStationNo,
+          regionId: resolvedRegionId,
+          constituencyId: resolvedConstituencyId,
         },
       });
       createdCenters.push(station);
@@ -181,11 +238,14 @@ export async function POST(request: Request) {
 
 export async function PUT(request: Request) {
   try {
-    const { id, name, code, registeredVoters } = await request.json();
+    const { id, name, code, registeredVoters, centreNo, stationNo } = await request.json();
 
     if (!id) {
       return NextResponse.json({ error: 'Center ID is required' }, { status: 400 });
     }
+
+    const parsedCentreNo = centreNo !== undefined && centreNo !== '' && centreNo !== null ? parseInt(centreNo, 10) : null;
+    const parsedStationNo = stationNo !== undefined && stationNo !== '' && stationNo !== null ? parseInt(stationNo, 10) : null;
 
     const updated = await prisma.pollingStation.update({
       where: { id },
@@ -193,6 +253,8 @@ export async function PUT(request: Request) {
         ...(name ? { name: name.trim() } : {}),
         ...(code ? { code: code.trim().toUpperCase() } : {}),
         ...(registeredVoters !== undefined ? { registeredVoters: parseInt(registeredVoters) || 0 } : {}),
+        ...(centreNo !== undefined ? { centreNo: Number.isNaN(parsedCentreNo) ? null : parsedCentreNo } : {}),
+        ...(stationNo !== undefined ? { stationNo: Number.isNaN(parsedStationNo) ? null : parsedStationNo } : {}),
       },
     });
 

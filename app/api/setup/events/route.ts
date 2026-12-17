@@ -2,6 +2,10 @@ import { NextResponse } from 'next/server';
 import prisma from '../../../../lib/prisma';
 import { requireRoles } from '../../../../lib/serverAuth';
 import { resolveCandidatePhotoUrl } from '../../../../lib/candidate-photo';
+import {
+  getSupabaseCandidatePhotoMap,
+  resolvePreferredCandidatePhoto,
+} from '../../../../lib/supabase/candidatePhotos';
 
 export async function GET() {
   try {
@@ -26,6 +30,10 @@ export async function GET() {
 
     const totalInSystem = await prisma.pollingStation.count();
     const regionsCount = await prisma.region.count();
+    const allCodes = Array.from(
+      new Set(dbEvents.flatMap((e) => e.candidates.map((ec) => ec.candidate.code)))
+    );
+    const supabasePhotoMap = await getSupabaseCandidatePhotoMap(allCodes);
 
     const mappedEvents = dbEvents.map(e => {
       let statusStr: 'Active' | 'Upcoming' | 'Completed' | 'Archived' = 'Upcoming';
@@ -56,17 +64,24 @@ export async function GET() {
         scope: e.scope || '',
         registeredMembers: e.registeredMembers,
         description: e.description || '',
-        candidates: e.candidates.map(ec => ({
-          id: ec.candidate.id,
-          name: ec.candidate.name,
-          shortName: ec.candidate.shortName,
-          code: ec.candidate.code,
-          colorHex: ec.candidate.colorHex,
-          photoUrl: resolveCandidatePhotoUrl(ec.candidate.photoUrl) || ec.candidate.photoUrl || '',
-          photoPath: ec.candidate.photoUrl || '',
-          currentRole: ec.candidate.currentRole || '',
-          ballotPosition: ec.ballotPosition
-        }))
+        candidates: e.candidates.map(ec => {
+          const preferredPhoto =
+            resolvePreferredCandidatePhoto(ec.candidate.code, ec.candidate.photoUrl, supabasePhotoMap) ||
+            resolveCandidatePhotoUrl(ec.candidate.photoUrl) ||
+            ec.candidate.photoUrl ||
+            '';
+          return {
+            id: ec.candidate.id,
+            name: ec.candidate.name,
+            shortName: ec.candidate.shortName,
+            code: ec.candidate.code,
+            colorHex: ec.candidate.colorHex,
+            photoUrl: preferredPhoto,
+            photoPath: preferredPhoto || ec.candidate.photoUrl || '',
+            currentRole: ec.candidate.currentRole || '',
+            ballotPosition: ec.ballotPosition
+          };
+        })
       };
     });
 
