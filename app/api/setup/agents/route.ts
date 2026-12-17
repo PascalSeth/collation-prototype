@@ -39,8 +39,11 @@ function formatRelativeTime(date: Date | null): string {
 
 export async function GET(request: Request) {
   try {
-    const currentUser = await getAuthenticatedUser();
-    const isAdmin = currentUser?.role === 'SUPER_ADMIN' || currentUser?.role === 'HQ_ADMIN';
+    const auth = await requireRoles(['SUPER_ADMIN', 'HQ_ADMIN', 'REGIONAL_COORD']);
+    if (auth.errorResponse) return auth.errorResponse;
+
+    const currentUser = auth.user;
+    const isAdmin = currentUser.role === 'SUPER_ADMIN' || currentUser.role === 'HQ_ADMIN';
 
     const { searchParams } = new URL(request.url);
     const eventId = searchParams.get('eventId');

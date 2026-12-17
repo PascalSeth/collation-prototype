@@ -118,6 +118,14 @@ export function canAccessAuditTrail(role?: string | null): boolean {
 }
 
 /**
+ * Checks if a user role can access Agent / Team Management.
+ * Reserved for Regional Supervisors, HQ Admins, and Super Admins.
+ */
+export function canAccessAgents(role?: string | null): boolean {
+  return isSupervisorOrAbove(role || undefined);
+}
+
+/**
  * Checks if a user role can access the Setup & Admin section.
  */
 export function canAccessSetup(role?: string): boolean {

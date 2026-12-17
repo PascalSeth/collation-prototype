@@ -44,8 +44,12 @@ export async function proxy(request: NextRequest) {
     }
   }
 
-  // Role-Based Route Protection: Only Regional Coordinators, HQ Admins, and Super Admins can access /audit
-  if (decoded && request.nextUrl.pathname.startsWith('/audit')) {
+  // Role-Based Route Protection: Only Regional Coordinators, HQ Admins, and Super Admins can access /audit and /agents
+  if (
+    decoded &&
+    (request.nextUrl.pathname.startsWith('/audit') ||
+      request.nextUrl.pathname.startsWith('/agents'))
+  ) {
     const role = typeof decoded.role === 'string' ? decoded.role : '';
     if (role !== 'SUPER_ADMIN' && role !== 'HQ_ADMIN' && role !== 'REGIONAL_COORD') {
       const url = request.nextUrl.clone();

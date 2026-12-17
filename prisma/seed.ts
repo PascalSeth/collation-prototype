@@ -231,10 +231,10 @@ async function main() {
 
   console.log(`✅ Seeded ${NEC_CANDIDATES.length} NEC Candidates & linked to NDC 2026 National Executive Elections`);
 
-  // 6. Ensure Admin User (admin / admin) exists and remove any other mock accounts
+  // 6. Ensure Admin User (admin / admin) and Collation Agent (niitan / niitan) exist
   await prisma.user.deleteMany({
     where: {
-      NOT: { email: "admin@ndc.gh" },
+      email: { notIn: ["admin@ndc.gh", "niitan@ndc.gh"] },
     },
   });
 
@@ -260,7 +260,29 @@ async function main() {
     },
   });
 
-  console.log("✅ Seeded Admin User (admin / admin)");
+  await prisma.user.upsert({
+    where: { email: "niitan@ndc.gh" },
+    update: {
+      customId: "niitan",
+      name: "Team Nii Tan Agent",
+      role: "COLLATION_AGENT",
+      passwordHash: "61e25e542babf9e17505dcb33c1d64d570cedefc998a320f8c8557c35a534101", // SHA-256 hash of "niitan"
+      plainPassword: null,
+      eventPin: null,
+      pinHash: null,
+      status: "Active",
+    },
+    create: {
+      email: "niitan@ndc.gh",
+      customId: "niitan",
+      name: "Team Nii Tan Agent",
+      role: "COLLATION_AGENT",
+      passwordHash: "61e25e542babf9e17505dcb33c1d64d570cedefc998a320f8c8557c35a534101", // SHA-256 hash of "niitan"
+      status: "Active",
+    },
+  });
+
+  console.log("✅ Seeded Admin User (admin / admin) and Collation Agent (niitan / niitan)");
   console.log("🌱 Seeding finished successfully.");
 }
 

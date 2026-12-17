@@ -22,7 +22,7 @@ import {
   MapPin,
   Sliders,
 } from 'lucide-react';
-import { ROLE_LABELS, canAccessSetup, isSuperAdmin, canAccessVerification, canAccessAuditTrail } from '../lib/rbac';
+import { ROLE_LABELS, canAccessSetup, isSuperAdmin, canAccessVerification, canAccessAuditTrail, canAccessAgents } from '../lib/rbac';
 import { FOCUS_CANDIDATE, getFocusCandidatePhotoUrl } from '../lib/focusCandidate';
 import { useEvent } from '../lib/EventContext';
 
@@ -202,6 +202,7 @@ function Sidebar({ isCollapsed, setIsCollapsed, isMobileOpen, onCloseMobile }: S
           .filter(item => {
             if (item.href === '/verification') return canAccessVerification(profile?.role);
             if (item.href === '/audit') return canAccessAuditTrail(profile?.role);
+            if (item.href === '/agents') return canAccessAgents(profile?.role);
             return true;
           })
           .map((item) => {
