@@ -1,15 +1,22 @@
 import nodemailer from 'nodemailer';
 
-// Configure Nodemailer SMTP Transporter
-const transporter = nodemailer.createTransport({
-  host: process.env.SMTP_HOST || 'smtp.gmail.com',
-  port: parseInt(process.env.SMTP_PORT || '587'),
-  secure: process.env.SMTP_SECURE === 'true', // true for 465, false for other ports
-  auth: {
-    user: process.env.SMTP_USER || '',
-    pass: process.env.SMTP_PASS || '',
-  },
-});
+// Create Nodemailer SMTP transporter lazily when credentials are configured
+function createSmtpTransporter() {
+  const host = (process.env.SMTP_HOST || '').trim();
+  const user = (process.env.SMTP_USER || '').trim();
+  const pass = (process.env.SMTP_PASS || '').trim();
+
+  if (!host || !user || !pass) {
+    return null;
+  }
+
+  return nodemailer.createTransport({
+    host,
+    port: parseInt(process.env.SMTP_PORT || '587', 10),
+    secure: process.env.SMTP_SECURE === 'true', // true for 465, false for other ports
+    auth: { user, pass },
+  });
+}
 
 interface AccountCredentialsEmailParams {
   toEmail: string;
@@ -119,13 +126,21 @@ export async function sendAccountCredentialsEmail({
   console.log(`🔑 PASSWORD: [ ${password} ]`);
   console.log(`======================================================\n`);
 
-  if (!process.env.SMTP_USER) {
+  const transporter = createSmtpTransporter();
+  if (!transporter) {
     return { success: true, simulated: true, password };
   }
 
+  const configuredFrom = (process.env.SMTP_FROM || '').trim();
+  const fromHeader = configuredFrom
+    ? configuredFrom.includes('<')
+      ? configuredFrom
+      : `"NDC Results Portal" <${configuredFrom}>`
+    : `"NDC Results Portal" <${process.env.SMTP_USER}>`;
+
   try {
     const info = await transporter.sendMail({
-      from: `"NDC Results Portal" <${process.env.SMTP_FROM || 'no-reply@ndc.gh'}>`,
+      from: fromHeader,
       to: toEmail,
       subject: `Your NDC Results Portal Login Credentials — ${customId}`,
       html: htmlContent,

@@ -1,0 +1,8 @@
+[build.environment]
+  # Next.js 16 Turbopack persistent build cache (.sst files) is internal-only and never deployed,
+  # but can retain env var snapshots from compilation. Keep secret scanning active everywhere else.
+  SECRETS_SCAN_OMIT_PATHS = ".netlify/.next/cache/**,.next/cache/**"
+
+  # Public/non-secret configuration values; actual secrets (DATABASE_URL, DIRECT_URL,
+  # SUPABASE_SECRET_KEY, JWT_SECRET, AUTH_SECRET, NEXTAUTH_SECRET, SMTP_PASS) remain strictly scanned.
+  SECRETS_SCAN_OMIT_KEYS = "SMTP_HOST,SMTP_PORT,SMTP_SECURE,SMTP_FROM,SUPABASE_URL,NEXT_PUBLIC_SUPABASE_URL"

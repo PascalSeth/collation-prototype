@@ -58,8 +58,15 @@ export function resolveCandidatePhotoUrl(photoPath?: string | null): string | nu
   const base = (
     process.env.NEXT_PUBLIC_SUPABASE_URL ||
     process.env.SUPABASE_URL ||
-    'https://iqowjgbxmjxiadbsokpy.supabase.co'
-  ).replace(/\/$/, '');
+    ''
+  )
+    .trim()
+    .replace(/\/$/, '');
+
+  if (!base) {
+    return null;
+  }
+
   const cleanPath = trimmed.replace(/^\//, '');
 
   return `${base}/storage/v1/object/public/${IMAGES_BUCKET}/${cleanPath}`;
