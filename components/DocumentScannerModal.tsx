@@ -29,182 +29,41 @@ interface DocumentScannerModalProps {
 }
 
 const DEFAULT_CORNERS: Quad = [
-  { x: 0.06, y: 0.06 },
-  { x: 0.94, y: 0.06 },
-  { x: 0.94, y: 0.94 },
-  { x: 0.06, y: 0.94 },
+  { x: 0.08, y: 0.08 },
+  { x: 0.92, y: 0.08 },
+  { x: 0.92, y: 0.92 },
+  { x: 0.08, y: 0.92 },
 ];
 
-function polygonArea(pts: Point[]): number {
-  let area = 0;
-  for (let i = 0; i < pts.length; i++) {
-    const j = (i + 1) % pts.length;
-    area += pts[i].x * pts[j].y - pts[j].x * pts[i].y;
-  }
-  return Math.abs(area) * 0.5;
-}
-
 /**
- * Andrew's Monotone Chain Convex Hull — O(n log n) on boundary points.
- */
-function convexHull(points: Point[]): Point[] {
-  if (points.length <= 3) return points;
-  const pts = [...points].sort((a, b) => (a.x !== b.x ? a.x - b.x : a.y - b.y));
-  const cross = (o: Point, a: Point, b: Point) => (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x);
-
-  const lower: Point[] = [];
-  for (const p of pts) {
-    while (lower.length >= 2 && cross(lower[lower.length - 2], lower[lower.length - 1], p) <= 0) {
-      lower.pop();
-    }
-    lower.push(p);
-  }
-
-  const upper: Point[] = [];
-  for (let i = pts.length - 1; i >= 0; i--) {
-    const p = pts[i];
-    while (upper.length >= 2 && cross(upper[upper.length - 2], upper[upper.length - 1], p) <= 0) {
-      upper.pop();
-    }
-    upper.push(p);
-  }
-
-  lower.pop();
-  upper.pop();
-  return [...lower, ...upper];
-}
-
-/**
- * Finds the maximum-area 4-vertex quadrilateral on a convex hull (hull typically has 12-35 vertices).
- * Orders the 4 corners strictly as [TL, TR, BR, BL].
- */
-function bestQuadFromHull(hull: Point[]): Quad | null {
-  const n = hull.length;
-  if (n < 4) return null;
-
-  // Subsample hull if unexpectedly huge
-  let pts = hull;
-  if (n > 40) {
-    const step = n / 40;
-    pts = Array.from({ length: 40 }, (_, i) => hull[Math.floor(i * step)]);
-  }
-  const m = pts.length;
-
-  let bestArea = 0;
-  let bestQuad: [Point, Point, Point, Point] | null = null;
-
-  // O(m^3) rotating-calipers style: fix i, k (diagonal) and find max triangle on each side
-  for (let i = 0; i < m; i++) {
-    for (let k = i + 2; k < m; k++) {
-      if (i === 0 && k === m - 1) continue;
-      const pI = pts[i];
-      const pK = pts[k];
-
-      let bestJArea = -1;
-      let bestJ = -1;
-      for (let j = i + 1; j < k; j++) {
-        const pJ = pts[j];
-        const a = Math.abs((pK.x - pI.x) * (pJ.y - pI.y) - (pK.y - pI.y) * (pJ.x - pI.x));
-        if (a > bestJArea) {
-          bestJArea = a;
-          bestJ = j;
-        }
-      }
-
-      let bestLArea = -1;
-      let bestL = -1;
-      for (let l = k + 1; l < m + i; l++) {
-        const idx = l % m;
-        const pL = pts[idx];
-        const a = Math.abs((pK.x - pI.x) * (pL.y - pI.y) - (pK.y - pI.y) * (pL.x - pI.x));
-        if (a > bestLArea) {
-          bestLArea = a;
-          bestL = idx;
-        }
-      }
-
-      if (bestJ !== -1 && bestL !== -1) {
-        const totalArea = (bestJArea + bestLArea) * 0.5;
-        if (totalArea > bestArea) {
-          bestArea = totalArea;
-          bestQuad = [pI, pts[bestJ], pK, pts[bestL]];
-        }
-      }
-    }
-  }
-
-  if (!bestQuad) return null;
-
-  // Sort strictly into [TL, TR, BR, BL]
-  const sortedByY = [...bestQuad].sort((a, b) => a.y - b.y);
-  const topTwo = sortedByY.slice(0, 2).sort((a, b) => a.x - b.x);
-  const bottomTwo = sortedByY.slice(2, 4).sort((a, b) => a.x - b.x);
-
-  return [topTwo[0], topTwo[1], bottomTwo[1], bottomTwo[0]];
-}
-
-/**
- * Expands a quad slightly outward from its centroid (~1.5% safety margin) so outer text is never clipped.
- */
-function padQuad(quad: Quad, padRatio = 0.015): Quad {
-  const cx = (quad[0].x + quad[1].x + quad[2].x + quad[3].x) / 4;
-  const cy = (quad[0].y + quad[1].y + quad[2].y + quad[3].y) / 4;
-  return quad.map((p) => ({
-    x: Math.max(0.005, Math.min(0.995, cx + (p.x - cx) * (1 + padRatio))),
-    y: Math.max(0.005, Math.min(0.995, cy + (p.y - cy) * (1 + padRatio))),
-  })) as Quad;
-}
-
-/**
- * Accurate pure-TS document quadrilateral detector (~5-7ms per frame):
- * 1. Box blur (suppresses printed text & table gridlines)
- * 2. Otsu thresholding with contrast check
- * 3. Morphological closing (dilate + erode) so dark ink/headers merge into one solid sheet
- * 4. Largest connected component + boundary extraction
- * 5. Convex hull + maximum-area inscribed quadrilateral + rectangularity validation
+ * Fast pure-TS real-time document quadrilateral detector (~3-5ms per frame on 180px canvas).
+ * Finds the largest bright paper region contrasted against a darker background and extracts its 4 corners.
  */
 function detectDocumentQuad(analysisCanvas: HTMLCanvasElement): Quad | null {
   const w = analysisCanvas.width;
   const h = analysisCanvas.height;
   const ctx = analysisCanvas.getContext('2d', { willReadFrequently: true });
-  if (!ctx || w < 50 || h < 50) return null;
+  if (!ctx || w < 40 || h < 40) return null;
 
   const data = ctx.getImageData(0, 0, w, h).data;
   const total = w * h;
-  const rawLum = new Uint8Array(total);
-
-  for (let i = 0, p = 0; i < data.length; i += 4, p++) {
-    rawLum[p] = (data[i] * 77 + data[i + 1] * 150 + data[i + 2] * 29) >> 8;
-  }
-
-  // 3x3 box blur to smooth out printed lines & sensor noise
   const lum = new Uint8Array(total);
   const hist = new Uint32Array(256);
-  for (let y = 0; y < h; y++) {
-    const yPrev = Math.max(0, y - 1) * w;
-    const yCurr = y * w;
-    const yNext = Math.min(h - 1, y + 1) * w;
-    for (let x = 0; x < w; x++) {
-      const xPrev = Math.max(0, x - 1);
-      const xNext = Math.min(w - 1, x + 1);
-      const sum =
-        rawLum[yPrev + xPrev] + rawLum[yPrev + x] + rawLum[yPrev + xNext] +
-        rawLum[yCurr + xPrev] + rawLum[yCurr + x] + rawLum[yCurr + xNext] +
-        rawLum[yNext + xPrev] + rawLum[yNext + x] + rawLum[yNext + xNext];
-      const v = (sum / 9) | 0;
-      lum[yCurr + x] = v;
-      hist[v]++;
-    }
+
+  for (let i = 0, p = 0; i < data.length; i += 4, p++) {
+    const y = (data[i] * 77 + data[i + 1] * 150 + data[i + 2] * 29) >> 8;
+    lum[p] = y;
+    hist[y]++;
   }
 
-  // Otsu threshold
+  // Otsu threshold to separate bright paper sheet from darker desk/background
   let sumTotal = 0;
   for (let t = 0; t < 256; t++) sumTotal += t * hist[t];
 
   let sumB = 0;
   let wB = 0;
   let maxVar = 0;
-  let threshold = 135;
+  let threshold = 140;
 
   for (let t = 0; t < 256; t++) {
     wB += hist[t];
@@ -221,7 +80,8 @@ function detectDocumentQuad(analysisCanvas: HTMLCanvasElement): Quad | null {
     }
   }
 
-  if (threshold < 85 || threshold > 235) return null;
+  // Require real brightness separation between paper and background
+  if (threshold < 95 || threshold > 235) return null;
 
   let brightSum = 0;
   let brightCount = 0;
@@ -240,61 +100,25 @@ function detectDocumentQuad(analysisCanvas: HTMLCanvasElement): Quad | null {
     }
   }
 
-  if (brightCount < total * 0.14 || brightCount > total * 0.92 || darkCount === 0) return null;
-  if (brightSum / brightCount - darkSum / darkCount < 22) return null;
-
-  // Morphological closing (radius 2 dilate -> erode) to fill printed text, signatures & dark table lines
-  const dilated = new Uint8Array(total);
-  const closed = new Uint8Array(total);
-  const r = 2;
-
-  for (let y = 0; y < h; y++) {
-    for (let x = 0; x < w; x++) {
-      let found = 0;
-      for (let dy = -r; dy <= r && !found; dy++) {
-        const ny = y + dy;
-        if (ny < 0 || ny >= h) continue;
-        const row = ny * w;
-        for (let dx = -r; dx <= r; dx++) {
-          const nx = x + dx;
-          if (nx >= 0 && nx < w && mask[row + nx]) {
-            found = 1;
-            break;
-          }
-        }
-      }
-      dilated[y * w + x] = found;
-    }
+  if (brightCount < total * 0.14 || brightCount > total * 0.92 || darkCount === 0) {
+    return null;
   }
 
-  for (let y = 0; y < h; y++) {
-    for (let x = 0; x < w; x++) {
-      let allSet = 1;
-      for (let dy = -r; dy <= r && allSet; dy++) {
-        const ny = y + dy;
-        if (ny < 0 || ny >= h) continue;
-        const row = ny * w;
-        for (let dx = -r; dx <= r; dx++) {
-          const nx = x + dx;
-          if (nx >= 0 && nx < w && !dilated[row + nx]) {
-            allSet = 0;
-            break;
-          }
-        }
-      }
-      closed[y * w + x] = allSet;
-    }
-  }
+  const contrast = brightSum / brightCount - darkSum / darkCount;
+  if (contrast < 24) return null;
 
-  // Largest connected component + collect its boundary pixels
+  // Largest connected component of bright pixels (4-connected BFS)
   const visited = new Uint8Array(total);
   const queue = new Int32Array(total);
 
   let bestCount = 0;
-  let bestBoundary: Point[] = [];
+  let bestTL = { x: w, y: h, score: Infinity };
+  let bestTR = { x: 0, y: h, score: -Infinity };
+  let bestBR = { x: 0, y: 0, score: -Infinity };
+  let bestBL = { x: w, y: 0, score: Infinity };
 
   for (let start = 0; start < total; start++) {
-    if (!closed[start] || visited[start]) continue;
+    if (mask[start] === 0 || visited[start] === 1) continue;
 
     let head = 0;
     let tail = 0;
@@ -302,7 +126,10 @@ function detectDocumentQuad(analysisCanvas: HTMLCanvasElement): Quad | null {
     visited[start] = 1;
 
     let count = 0;
-    const boundary: Point[] = [];
+    let tl = { x: w, y: h, score: Infinity };
+    let tr = { x: 0, y: h, score: -Infinity };
+    let br = { x: 0, y: 0, score: -Infinity };
+    let bl = { x: w, y: 0, score: Infinity };
 
     while (head < tail) {
       const idx = queue[head++];
@@ -310,59 +137,72 @@ function detectDocumentQuad(analysisCanvas: HTMLCanvasElement): Quad | null {
       const x = idx % w;
       const y = (idx - x) / w;
 
-      let isEdge = x === 0 || y === 0 || x === w - 1 || y === h - 1;
-      if (!isEdge) {
-        if (!closed[idx - 1] || !closed[idx + 1] || !closed[idx - w] || !closed[idx + w]) {
-          isEdge = true;
+      const sSum = x + y;
+      const sDiff = x - y;
+      if (sSum < tl.score) tl = { x, y, score: sSum };
+      if (sDiff > tr.score) tr = { x, y, score: sDiff };
+      if (sSum > br.score) br = { x, y, score: sSum };
+      if (sDiff < bl.score) bl = { x, y, score: sDiff };
+
+      if (x + 1 < w) {
+        const n = idx + 1;
+        if (mask[n] && !visited[n]) {
+          visited[n] = 1;
+          queue[tail++] = n;
         }
       }
-      if (isEdge) {
-        boundary.push({ x: x / w, y: y / h });
+      if (x - 1 >= 0) {
+        const n = idx - 1;
+        if (mask[n] && !visited[n]) {
+          visited[n] = 1;
+          queue[tail++] = n;
+        }
       }
-
-      if (x + 1 < w && closed[idx + 1] && !visited[idx + 1]) {
-        visited[idx + 1] = 1;
-        queue[tail++] = idx + 1;
+      if (y + 1 < h) {
+        const n = idx + w;
+        if (mask[n] && !visited[n]) {
+          visited[n] = 1;
+          queue[tail++] = n;
+        }
       }
-      if (x - 1 >= 0 && closed[idx - 1] && !visited[idx - 1]) {
-        visited[idx - 1] = 1;
-        queue[tail++] = idx - 1;
-      }
-      if (y + 1 < h && closed[idx + w] && !visited[idx + w]) {
-        visited[idx + w] = 1;
-        queue[tail++] = idx + w;
-      }
-      if (y - 1 >= 0 && closed[idx - w] && !visited[idx - w]) {
-        visited[idx - w] = 1;
-        queue[tail++] = idx - w;
+      if (y - 1 >= 0) {
+        const n = idx - w;
+        if (mask[n] && !visited[n]) {
+          visited[n] = 1;
+          queue[tail++] = n;
+        }
       }
     }
 
     if (count > bestCount) {
       bestCount = count;
-      bestBoundary = boundary;
+      bestTL = tl;
+      bestTR = tr;
+      bestBR = br;
+      bestBL = bl;
     }
   }
 
-  const areaFrac = bestCount / total;
-  if (areaFrac < 0.14 || areaFrac > 0.93 || bestBoundary.length < 16) return null;
+  // Document region must occupy a reasonable share of the frame
+  if (bestCount < total * 0.14 || bestCount > total * 0.92) return null;
 
-  // Convex hull -> maximum-area 4-corner quadrilateral
-  const hull = convexHull(bestBoundary);
-  const quad = bestQuadFromHull(hull);
-  if (!quad) return null;
+  const quad: Quad = [
+    { x: Math.max(0.01, Math.min(0.99, bestTL.x / w)), y: Math.max(0.01, Math.min(0.99, bestTL.y / h)) },
+    { x: Math.max(0.01, Math.min(0.99, bestTR.x / w)), y: Math.max(0.01, Math.min(0.99, bestTR.y / h)) },
+    { x: Math.max(0.01, Math.min(0.99, bestBR.x / w)), y: Math.max(0.01, Math.min(0.99, bestBR.y / h)) },
+    { x: Math.max(0.01, Math.min(0.99, bestBL.x / w)), y: Math.max(0.01, Math.min(0.99, bestBL.y / h)) },
+  ];
 
-  // Rectangularity check: quad area must closely match actual paper component area
-  const qArea = polygonArea(quad);
-  const fillRatio = areaFrac / Math.max(1e-6, qArea);
-  if (qArea < 0.14 || fillRatio < 0.72 || fillRatio > 1.25) return null;
-
-  // Validate minimum edge lengths & non-degenerate aspect
+  // Validate minimum edge lengths & non-degenerate quad
   const d = (a: Point, b: Point) => Math.hypot(b.x - a.x, b.y - a.y);
   const minEdge = Math.min(d(quad[0], quad[1]), d(quad[1], quad[2]), d(quad[2], quad[3]), d(quad[3], quad[0]));
   if (minEdge < 0.22) return null;
 
-  return padQuad(quad, 0.015);
+  // Ensure TL is left of TR and above BL
+  if (quad[0].x >= quad[1].x - 0.12 || quad[3].x >= quad[2].x - 0.12) return null;
+  if (quad[0].y >= quad[3].y - 0.12 || quad[1].y >= quad[2].y - 0.12) return null;
+
+  return quad;
 }
 
 function quadDelta(a: Quad, b: Quad): number {
@@ -374,7 +214,7 @@ function quadDelta(a: Quad, b: Quad): number {
   return maxD;
 }
 
-function lerpQuad(prev: Quad, next: Quad, alpha = 0.35): Quad {
+function lerpQuad(prev: Quad, next: Quad, alpha = 0.4): Quad {
   return [0, 1, 2, 3].map((i) => ({
     x: prev[i].x + (next[i].x - prev[i].x) * alpha,
     y: prev[i].y + (next[i].y - prev[i].y) * alpha,
@@ -425,8 +265,8 @@ function solveHomography(dst: Quad, src: Quad): number[] {
 }
 
 /**
- * Warps the 4-corner quadrilateral onto a flat rectangular document canvas and applies
- * local adaptive paper illumination normalization (removes shadows cleanly like WhatsApp/Adobe Scan).
+ * Warps the 4-corner quadrilateral from `sourceCanvas` onto a flat rectangular document canvas
+ * and applies the chosen WhatsApp-style document filter.
  */
 function warpAndEnhanceDocument(
   sourceCanvas: HTMLCanvasElement,
@@ -479,7 +319,6 @@ function warpAndEnhanceDocument(
   const outImg = outCtx.createImageData(outW, outH);
   const outData = outImg.data;
 
-  // Step 1: Bilinear perspective warp into clean RGB
   for (let y = 0; y < outH; y++) {
     const hy0 = H[1] * y + H[2];
     const hy1 = H[4] * y + H[5];
@@ -517,67 +356,36 @@ function warpAndEnhanceDocument(
       const w01 = fx1 * fy;
       const w11 = fx * fy;
 
-      outData[idx] = srcData[i00] * w00 + srcData[i10] * w10 + srcData[i01] * w01 + srcData[i11] * w11;
-      outData[idx + 1] = srcData[i00 + 1] * w00 + srcData[i10 + 1] * w10 + srcData[i01 + 1] * w01 + srcData[i11 + 1] * w11;
-      outData[idx + 2] = srcData[i00 + 2] * w00 + srcData[i10 + 2] * w10 + srcData[i01 + 2] * w01 + srcData[i11 + 2] * w11;
+      let r = srcData[i00] * w00 + srcData[i10] * w10 + srcData[i01] * w01 + srcData[i11] * w11;
+      let g = srcData[i00 + 1] * w00 + srcData[i10 + 1] * w10 + srcData[i01 + 1] * w01 + srcData[i11 + 1] * w11;
+      let b = srcData[i00 + 2] * w00 + srcData[i10 + 2] * w10 + srcData[i01 + 2] * w01 + srcData[i11 + 2] * w11;
+
+      if (filter === 'scan') {
+        const gray = 0.299 * r + 0.587 * g + 0.114 * b;
+        let v = (gray - 128) * 1.65 + 158;
+        if (v > 225) v = 255;
+        else if (v < 35) v = Math.max(0, v * 0.7);
+        v = Math.max(0, Math.min(255, v));
+        r = g = b = v;
+      } else if (filter === 'color') {
+        const boost = (c: number) => {
+          let v = (c - 120) * 1.32 + 148;
+          if (v > 240) v = 255;
+          return Math.max(0, Math.min(255, v));
+        };
+        r = boost(r);
+        g = boost(g);
+        b = boost(b);
+      }
+
+      outData[idx] = r;
+      outData[idx + 1] = g;
+      outData[idx + 2] = b;
       outData[idx + 3] = 255;
     }
   }
 
   outCtx.putImageData(outImg, 0, 0);
-  if (filter === 'original') return outCanvas;
-
-  // Step 2: Local Illumination Normalization (estimates local paper white even under uneven shadows!)
-  const bgCanvas = document.createElement('canvas');
-  bgCanvas.width = 24;
-  bgCanvas.height = 24;
-  const bgCtx = bgCanvas.getContext('2d', { willReadFrequently: true });
-
-  const bgUpCanvas = document.createElement('canvas');
-  bgUpCanvas.width = outW;
-  bgUpCanvas.height = outH;
-  const bgUpCtx = bgUpCanvas.getContext('2d', { willReadFrequently: true });
-
-  if (bgCtx && bgUpCtx) {
-    bgCtx.drawImage(outCanvas, 0, 0, 24, 24);
-    bgUpCtx.imageSmoothingEnabled = true;
-    bgUpCtx.imageSmoothingQuality = 'high';
-    bgUpCtx.drawImage(bgCanvas, 0, 0, outW, outH);
-    const bgData = bgUpCtx.getImageData(0, 0, outW, outH).data;
-
-    for (let i = 0; i < outData.length; i += 4) {
-      const r = outData[i];
-      const g = outData[i + 1];
-      const b = outData[i + 2];
-
-      // Local white paper reference (clamped >= 70 so dark borders never blow up)
-      const wr = Math.max(70, bgData[i]);
-      const wg = Math.max(70, bgData[i + 1]);
-      const wb = Math.max(70, bgData[i + 2]);
-
-      if (filter === 'scan') {
-        const gray = 0.299 * r + 0.587 * g + 0.114 * b;
-        const wGray = 0.299 * wr + 0.587 * wg + 0.114 * wb;
-        // Ratio against local paper illumination: paper -> ~1.0 (white), ink -> <0.75 (crisp dark)
-        const ratio = gray / wGray;
-        let v = (ratio - 0.82) * 520 + 215;
-        if (v > 235) v = 255;
-        v = Math.max(0, Math.min(255, v));
-        outData[i] = outData[i + 1] = outData[i + 2] = v;
-      } else {
-        // Color scan: remove shadows while preserving red/green stamps & blue pen ink
-        const nr = Math.min(255, (r / wr) * 248);
-        const ng = Math.min(255, (g / wg) * 248);
-        const nb = Math.min(255, (b / wb) * 248);
-        const boost = (c: number) => Math.max(0, Math.min(255, (c - 128) * 1.2 + 138));
-        outData[i] = boost(nr);
-        outData[i + 1] = boost(ng);
-        outData[i + 2] = boost(nb);
-      }
-    }
-    outCtx.putImageData(outImg, 0, 0);
-  }
-
   return outCanvas;
 }
 
@@ -591,7 +399,6 @@ function DocumentScannerInner({ onClose, onCapture }: Omit<DocumentScannerModalP
   const [autoCapture, setAutoCapture] = useState(true);
   const [cameraError, setCameraError] = useState<string | null>(null);
   const [cameraReady, setCameraReady] = useState(false);
-  const [videoAspect, setVideoAspect] = useState<number>(3 / 4);
   const [flashActive, setFlashActive] = useState(false);
 
   // Live auto-detection tracking state
@@ -654,13 +461,13 @@ function DocumentScannerInner({ onClose, onCapture }: Omit<DocumentScannerModalP
       const ctx = canvas.getContext('2d');
       if (ctx) ctx.drawImage(el, 0, 0, w, h);
 
-      // Run high-accuracy detector on the captured frame if not already locked live
+      // Auto-detect corners if not already detected live
       let bestQuad = predetectedQuad || null;
       if (!bestQuad) {
         const aCanvas = document.createElement('canvas');
-        const aw = 220;
+        const aw = 180;
         aCanvas.width = aw;
-        aCanvas.height = Math.max(70, Math.round((h / w) * aw));
+        aCanvas.height = Math.max(60, Math.round((h / w) * aw));
         const aCtx = aCanvas.getContext('2d');
         if (aCtx) {
           aCtx.drawImage(canvas, 0, 0, aCanvas.width, aCanvas.height);
@@ -681,6 +488,7 @@ function DocumentScannerInner({ onClose, onCapture }: Omit<DocumentScannerModalP
       smoothedQuadRef.current = null;
       steadyTicksRef.current = 0;
 
+      // Jump straight to enhanced preview (WhatsApp-style — zero stressful manual cropping!)
       setStage('enhance');
       runWarpWithCorners(canvas, finalCorners, filter);
     },
@@ -733,12 +541,7 @@ function DocumentScannerInner({ onClose, onCapture }: Omit<DocumentScannerModalP
         if (videoRef.current) {
           videoRef.current.srcObject = stream;
           await videoRef.current.play().catch(() => {});
-          if (!cancelled) {
-            if (videoRef.current.videoWidth && videoRef.current.videoHeight) {
-              setVideoAspect(videoRef.current.videoWidth / videoRef.current.videoHeight);
-            }
-            setCameraReady(true);
-          }
+          if (!cancelled) setCameraReady(true);
         }
       } catch {
         if (!cancelled) {
@@ -755,7 +558,7 @@ function DocumentScannerInner({ onClose, onCapture }: Omit<DocumentScannerModalP
     };
   }, [stage, stopStream]);
 
-  // Live Auto-Detect & Hold-Steady Auto-Capture Loop (~6 fps)
+  // Live Auto-Detect & Hold-Steady Auto-Capture Loop (~6.5 fps)
   useEffect(() => {
     if (stage !== 'camera' || !cameraReady) return;
 
@@ -763,18 +566,15 @@ function DocumentScannerInner({ onClose, onCapture }: Omit<DocumentScannerModalP
       analysisCanvasRef.current = document.createElement('canvas');
     }
 
-    const REQUIRED_STEADY_TICKS = 6; // ~1.0s steady hold triggers auto-capture
+    const REQUIRED_STEADY_TICKS = 6; // ~0.9s steady hold triggers auto-capture
 
     const timer = window.setInterval(() => {
       const video = videoRef.current;
       const aCanvas = analysisCanvasRef.current;
       if (!video || !aCanvas || !video.videoWidth || !video.videoHeight) return;
 
-      const currentAspect = video.videoWidth / video.videoHeight;
-      setVideoAspect((prev) => (Math.abs(prev - currentAspect) > 0.01 ? currentAspect : prev));
-
-      const aw = 200;
-      const ah = Math.max(70, Math.round((video.videoHeight / video.videoWidth) * aw));
+      const aw = 180;
+      const ah = Math.max(60, Math.round((video.videoHeight / video.videoWidth) * aw));
       if (aCanvas.width !== aw || aCanvas.height !== ah) {
         aCanvas.width = aw;
         aCanvas.height = ah;
@@ -794,12 +594,12 @@ function DocumentScannerInner({ onClose, onCapture }: Omit<DocumentScannerModalP
       }
 
       const prev = smoothedQuadRef.current;
-      const smoothed = prev ? lerpQuad(prev, rawQuad, 0.35) : rawQuad;
+      const smoothed = prev ? lerpQuad(prev, rawQuad, 0.42) : rawQuad;
       smoothedQuadRef.current = smoothed;
       setDetectedQuad(smoothed);
 
       if (autoCapture) {
-        if (prev && quadDelta(prev, rawQuad) < 0.032) {
+        if (prev && quadDelta(prev, rawQuad) < 0.04) {
           steadyTicksRef.current += 1;
         } else {
           steadyTicksRef.current = Math.max(0, steadyTicksRef.current - 1);
@@ -815,7 +615,7 @@ function DocumentScannerInner({ onClose, onCapture }: Omit<DocumentScannerModalP
         steadyTicksRef.current = 0;
         setSteadyProgress(0);
       }
-    }, 160);
+    }, 150);
 
     return () => window.clearInterval(timer);
   }, [stage, cameraReady, autoCapture, triggerShutter]);
@@ -939,7 +739,7 @@ function DocumentScannerInner({ onClose, onCapture }: Omit<DocumentScannerModalP
                   : 'Manual mode — tap shutter to capture'
                 : stage === 'crop'
                 ? 'Optional: drag green handles if edges need tweaking'
-                : 'Auto-cropped & shadow-corrected · Ready to attach'}
+                : 'Auto-cropped & straightened · Ready to attach'}
             </p>
           </div>
         </div>
@@ -987,52 +787,36 @@ function DocumentScannerInner({ onClose, onCapture }: Omit<DocumentScannerModalP
         className="hidden"
       />
 
-      {/* STAGE 1: LIVE CAMERA VIEWFINDER WITH 1:1 ASPECT-LOCKED OVERLAY */}
+      {/* STAGE 1: LIVE CAMERA VIEWFINDER WITH AUTO-DETECT & AUTO-CAPTURE */}
       {stage === 'camera' && (
         <div className="flex-1 flex flex-col min-h-0 relative bg-black">
           <div className="flex-1 relative overflow-hidden flex items-center justify-center">
             {!cameraError ? (
               <>
-                {/* Aspect-locked container so SVG coordinates match video pixels 1:1 with zero letterbox drift */}
-                <div
-                  className="relative max-w-full max-h-full overflow-hidden"
-                  style={{ aspectRatio: `${videoAspect}` }}
-                >
-                  <video
-                    ref={videoRef}
-                    playsInline
-                    muted
-                    autoPlay
-                    className="w-full h-full object-fill block"
-                  />
+                <video
+                  ref={videoRef}
+                  playsInline
+                  muted
+                  autoPlay
+                  className="w-full h-full object-contain bg-black"
+                />
 
-                  {detectedQuad && (
-                    <svg
-                      viewBox="0 0 100 100"
-                      preserveAspectRatio="none"
-                      className="pointer-events-none absolute inset-0 w-full h-full"
-                    >
-                      <polygon
-                        points={detectedQuad.map((c) => `${c.x * 100},${c.y * 100}`).join(' ')}
-                        fill="rgba(16, 185, 129, 0.16)"
-                        stroke="#34d399"
-                        strokeWidth="1.2"
-                        vectorEffect="non-scaling-stroke"
-                      />
-                      {detectedQuad.map((c, idx) => (
-                        <circle
-                          key={idx}
-                          cx={c.x * 100}
-                          cy={c.y * 100}
-                          r="1.4"
-                          fill="#34d399"
-                          stroke="#ffffff"
-                          strokeWidth="0.4"
-                        />
-                      ))}
-                    </svg>
-                  )}
-                </div>
+                {/* Live Detected Document Quad Overlay (WhatsApp-style tracking) */}
+                {detectedQuad && (
+                  <svg
+                    viewBox="0 0 100 100"
+                    preserveAspectRatio="none"
+                    className="pointer-events-none absolute inset-0 w-full h-full"
+                  >
+                    <polygon
+                      points={detectedQuad.map((c) => `${c.x * 100},${c.y * 100}`).join(' ')}
+                      fill="rgba(16, 185, 129, 0.16)"
+                      stroke="#34d399"
+                      strokeWidth="0.9"
+                      vectorEffect="non-scaling-stroke"
+                    />
+                  </svg>
+                )}
 
                 {/* Status Pill at top of viewfinder */}
                 {cameraReady && (
@@ -1049,7 +833,7 @@ function DocumentScannerInner({ onClose, onCapture }: Omit<DocumentScannerModalP
                           <>
                             <span className="w-2 h-2 rounded-full bg-white animate-pulse" />
                             <span>
-                              {steadyProgress > 20 ? 'Hold steady — capturing...' : 'Pink sheet locked'}
+                              {steadyProgress > 25 ? 'Hold steady — capturing...' : 'Pink sheet detected'}
                             </span>
                             {steadyProgress > 0 && (
                               <span className="w-10 h-1.5 bg-black/30 rounded-full overflow-hidden">
@@ -1061,15 +845,16 @@ function DocumentScannerInner({ onClose, onCapture }: Omit<DocumentScannerModalP
                             )}
                           </>
                         ) : (
-                          <span>Document locked · Tap shutter</span>
+                          <span>Document detected · Tap shutter</span>
                         )
                       ) : (
-                        <span>Place pink sheet flat on a darker surface</span>
+                        <span>Point camera at pink sheet on a darker surface</span>
                       )}
                     </div>
                   </div>
                 )}
 
+                {/* Subtle shutter flash */}
                 {flashActive && <div className="pointer-events-none absolute inset-0 bg-white/80" />}
 
                 {!cameraReady && (
@@ -1265,7 +1050,7 @@ function DocumentScannerInner({ onClose, onCapture }: Omit<DocumentScannerModalP
             {processing ? (
               <div className="flex flex-col items-center gap-2 text-slate-300">
                 <Loader2 size={24} className="animate-spin text-emerald-400" />
-                <span className="text-xs font-semibold">Straightening &amp; removing shadows...</span>
+                <span className="text-xs font-semibold">Auto-cropping &amp; enhancing document...</span>
               </div>
             ) : (
               enhancedUrl && (
