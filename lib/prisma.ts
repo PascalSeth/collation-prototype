@@ -2,7 +2,7 @@ import { PrismaClient } from "../app/generated/prisma/client";
 import { PrismaPg } from "@prisma/adapter-pg"; 
 
 const globalForPrisma = global as unknown as {
-  prismaClientV2: PrismaClient | undefined;
+  prismaClientV3: PrismaClient | undefined;
 };
 
 const adapter = new PrismaPg({
@@ -10,13 +10,13 @@ const adapter = new PrismaPg({
 });
 
 export const prisma =
-  globalForPrisma.prismaClientV2 ||
+  globalForPrisma.prismaClientV3 ||
   new PrismaClient({
     adapter,
   });
 
 if (process.env.NODE_ENV !== "production") {
-  globalForPrisma.prismaClientV2 = prisma;
+  globalForPrisma.prismaClientV3 = prisma;
 }
 
 export default prisma;

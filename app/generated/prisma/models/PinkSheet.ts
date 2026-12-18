@@ -29,12 +29,14 @@ export type AggregatePinkSheet = {
 export type PinkSheetAvgAggregateOutputType = {
   totalVotesCast: number | null
   rejectedVotes: number | null
+  spoiledVotes: number | null
   validVotes: number | null
 }
 
 export type PinkSheetSumAggregateOutputType = {
   totalVotesCast: number | null
   rejectedVotes: number | null
+  spoiledVotes: number | null
   validVotes: number | null
 }
 
@@ -46,6 +48,7 @@ export type PinkSheetMinAggregateOutputType = {
   status: $Enums.CertificationStatus | null
   totalVotesCast: number | null
   rejectedVotes: number | null
+  spoiledVotes: number | null
   validVotes: number | null
   overVotingFlag: boolean | null
   submissionMethod: string | null
@@ -61,6 +64,7 @@ export type PinkSheetMaxAggregateOutputType = {
   status: $Enums.CertificationStatus | null
   totalVotesCast: number | null
   rejectedVotes: number | null
+  spoiledVotes: number | null
   validVotes: number | null
   overVotingFlag: boolean | null
   submissionMethod: string | null
@@ -76,6 +80,7 @@ export type PinkSheetCountAggregateOutputType = {
   status: number
   totalVotesCast: number
   rejectedVotes: number
+  spoiledVotes: number
   validVotes: number
   overVotingFlag: number
   imageUrls: number
@@ -89,12 +94,14 @@ export type PinkSheetCountAggregateOutputType = {
 export type PinkSheetAvgAggregateInputType = {
   totalVotesCast?: true
   rejectedVotes?: true
+  spoiledVotes?: true
   validVotes?: true
 }
 
 export type PinkSheetSumAggregateInputType = {
   totalVotesCast?: true
   rejectedVotes?: true
+  spoiledVotes?: true
   validVotes?: true
 }
 
@@ -106,6 +113,7 @@ export type PinkSheetMinAggregateInputType = {
   status?: true
   totalVotesCast?: true
   rejectedVotes?: true
+  spoiledVotes?: true
   validVotes?: true
   overVotingFlag?: true
   submissionMethod?: true
@@ -121,6 +129,7 @@ export type PinkSheetMaxAggregateInputType = {
   status?: true
   totalVotesCast?: true
   rejectedVotes?: true
+  spoiledVotes?: true
   validVotes?: true
   overVotingFlag?: true
   submissionMethod?: true
@@ -136,6 +145,7 @@ export type PinkSheetCountAggregateInputType = {
   status?: true
   totalVotesCast?: true
   rejectedVotes?: true
+  spoiledVotes?: true
   validVotes?: true
   overVotingFlag?: true
   imageUrls?: true
@@ -239,6 +249,7 @@ export type PinkSheetGroupByOutputType = {
   status: $Enums.CertificationStatus
   totalVotesCast: number
   rejectedVotes: number
+  spoiledVotes: number
   validVotes: number
   overVotingFlag: boolean
   imageUrls: string[]
@@ -278,6 +289,7 @@ export type PinkSheetWhereInput = {
   status?: Prisma.EnumCertificationStatusFilter<"PinkSheet"> | $Enums.CertificationStatus
   totalVotesCast?: Prisma.IntFilter<"PinkSheet"> | number
   rejectedVotes?: Prisma.IntFilter<"PinkSheet"> | number
+  spoiledVotes?: Prisma.IntFilter<"PinkSheet"> | number
   validVotes?: Prisma.IntFilter<"PinkSheet"> | number
   overVotingFlag?: Prisma.BoolFilter<"PinkSheet"> | boolean
   imageUrls?: Prisma.StringNullableListFilter<"PinkSheet">
@@ -299,6 +311,7 @@ export type PinkSheetOrderByWithRelationInput = {
   status?: Prisma.SortOrder
   totalVotesCast?: Prisma.SortOrder
   rejectedVotes?: Prisma.SortOrder
+  spoiledVotes?: Prisma.SortOrder
   validVotes?: Prisma.SortOrder
   overVotingFlag?: Prisma.SortOrder
   imageUrls?: Prisma.SortOrder
@@ -324,6 +337,7 @@ export type PinkSheetWhereUniqueInput = Prisma.AtLeast<{
   status?: Prisma.EnumCertificationStatusFilter<"PinkSheet"> | $Enums.CertificationStatus
   totalVotesCast?: Prisma.IntFilter<"PinkSheet"> | number
   rejectedVotes?: Prisma.IntFilter<"PinkSheet"> | number
+  spoiledVotes?: Prisma.IntFilter<"PinkSheet"> | number
   validVotes?: Prisma.IntFilter<"PinkSheet"> | number
   overVotingFlag?: Prisma.BoolFilter<"PinkSheet"> | boolean
   imageUrls?: Prisma.StringNullableListFilter<"PinkSheet">
@@ -345,6 +359,7 @@ export type PinkSheetOrderByWithAggregationInput = {
   status?: Prisma.SortOrder
   totalVotesCast?: Prisma.SortOrder
   rejectedVotes?: Prisma.SortOrder
+  spoiledVotes?: Prisma.SortOrder
   validVotes?: Prisma.SortOrder
   overVotingFlag?: Prisma.SortOrder
   imageUrls?: Prisma.SortOrder
@@ -369,6 +384,7 @@ export type PinkSheetScalarWhereWithAggregatesInput = {
   status?: Prisma.EnumCertificationStatusWithAggregatesFilter<"PinkSheet"> | $Enums.CertificationStatus
   totalVotesCast?: Prisma.IntWithAggregatesFilter<"PinkSheet"> | number
   rejectedVotes?: Prisma.IntWithAggregatesFilter<"PinkSheet"> | number
+  spoiledVotes?: Prisma.IntWithAggregatesFilter<"PinkSheet"> | number
   validVotes?: Prisma.IntWithAggregatesFilter<"PinkSheet"> | number
   overVotingFlag?: Prisma.BoolWithAggregatesFilter<"PinkSheet"> | boolean
   imageUrls?: Prisma.StringNullableListFilter<"PinkSheet">
@@ -382,6 +398,7 @@ export type PinkSheetCreateInput = {
   status?: $Enums.CertificationStatus
   totalVotesCast?: number
   rejectedVotes?: number
+  spoiledVotes?: number
   validVotes?: number
   overVotingFlag?: boolean
   imageUrls?: Prisma.PinkSheetCreateimageUrlsInput | string[]
@@ -403,6 +420,7 @@ export type PinkSheetUncheckedCreateInput = {
   status?: $Enums.CertificationStatus
   totalVotesCast?: number
   rejectedVotes?: number
+  spoiledVotes?: number
   validVotes?: number
   overVotingFlag?: boolean
   imageUrls?: Prisma.PinkSheetCreateimageUrlsInput | string[]
@@ -418,6 +436,7 @@ export type PinkSheetUpdateInput = {
   status?: Prisma.EnumCertificationStatusFieldUpdateOperationsInput | $Enums.CertificationStatus
   totalVotesCast?: Prisma.IntFieldUpdateOperationsInput | number
   rejectedVotes?: Prisma.IntFieldUpdateOperationsInput | number
+  spoiledVotes?: Prisma.IntFieldUpdateOperationsInput | number
   validVotes?: Prisma.IntFieldUpdateOperationsInput | number
   overVotingFlag?: Prisma.BoolFieldUpdateOperationsInput | boolean
   imageUrls?: Prisma.PinkSheetUpdateimageUrlsInput | string[]
@@ -439,6 +458,7 @@ export type PinkSheetUncheckedUpdateInput = {
   status?: Prisma.EnumCertificationStatusFieldUpdateOperationsInput | $Enums.CertificationStatus
   totalVotesCast?: Prisma.IntFieldUpdateOperationsInput | number
   rejectedVotes?: Prisma.IntFieldUpdateOperationsInput | number
+  spoiledVotes?: Prisma.IntFieldUpdateOperationsInput | number
   validVotes?: Prisma.IntFieldUpdateOperationsInput | number
   overVotingFlag?: Prisma.BoolFieldUpdateOperationsInput | boolean
   imageUrls?: Prisma.PinkSheetUpdateimageUrlsInput | string[]
@@ -457,6 +477,7 @@ export type PinkSheetCreateManyInput = {
   status?: $Enums.CertificationStatus
   totalVotesCast?: number
   rejectedVotes?: number
+  spoiledVotes?: number
   validVotes?: number
   overVotingFlag?: boolean
   imageUrls?: Prisma.PinkSheetCreateimageUrlsInput | string[]
@@ -470,6 +491,7 @@ export type PinkSheetUpdateManyMutationInput = {
   status?: Prisma.EnumCertificationStatusFieldUpdateOperationsInput | $Enums.CertificationStatus
   totalVotesCast?: Prisma.IntFieldUpdateOperationsInput | number
   rejectedVotes?: Prisma.IntFieldUpdateOperationsInput | number
+  spoiledVotes?: Prisma.IntFieldUpdateOperationsInput | number
   validVotes?: Prisma.IntFieldUpdateOperationsInput | number
   overVotingFlag?: Prisma.BoolFieldUpdateOperationsInput | boolean
   imageUrls?: Prisma.PinkSheetUpdateimageUrlsInput | string[]
@@ -486,6 +508,7 @@ export type PinkSheetUncheckedUpdateManyInput = {
   status?: Prisma.EnumCertificationStatusFieldUpdateOperationsInput | $Enums.CertificationStatus
   totalVotesCast?: Prisma.IntFieldUpdateOperationsInput | number
   rejectedVotes?: Prisma.IntFieldUpdateOperationsInput | number
+  spoiledVotes?: Prisma.IntFieldUpdateOperationsInput | number
   validVotes?: Prisma.IntFieldUpdateOperationsInput | number
   overVotingFlag?: Prisma.BoolFieldUpdateOperationsInput | boolean
   imageUrls?: Prisma.PinkSheetUpdateimageUrlsInput | string[]
@@ -517,6 +540,7 @@ export type PinkSheetCountOrderByAggregateInput = {
   status?: Prisma.SortOrder
   totalVotesCast?: Prisma.SortOrder
   rejectedVotes?: Prisma.SortOrder
+  spoiledVotes?: Prisma.SortOrder
   validVotes?: Prisma.SortOrder
   overVotingFlag?: Prisma.SortOrder
   imageUrls?: Prisma.SortOrder
@@ -528,6 +552,7 @@ export type PinkSheetCountOrderByAggregateInput = {
 export type PinkSheetAvgOrderByAggregateInput = {
   totalVotesCast?: Prisma.SortOrder
   rejectedVotes?: Prisma.SortOrder
+  spoiledVotes?: Prisma.SortOrder
   validVotes?: Prisma.SortOrder
 }
 
@@ -539,6 +564,7 @@ export type PinkSheetMaxOrderByAggregateInput = {
   status?: Prisma.SortOrder
   totalVotesCast?: Prisma.SortOrder
   rejectedVotes?: Prisma.SortOrder
+  spoiledVotes?: Prisma.SortOrder
   validVotes?: Prisma.SortOrder
   overVotingFlag?: Prisma.SortOrder
   submissionMethod?: Prisma.SortOrder
@@ -554,6 +580,7 @@ export type PinkSheetMinOrderByAggregateInput = {
   status?: Prisma.SortOrder
   totalVotesCast?: Prisma.SortOrder
   rejectedVotes?: Prisma.SortOrder
+  spoiledVotes?: Prisma.SortOrder
   validVotes?: Prisma.SortOrder
   overVotingFlag?: Prisma.SortOrder
   submissionMethod?: Prisma.SortOrder
@@ -564,6 +591,7 @@ export type PinkSheetMinOrderByAggregateInput = {
 export type PinkSheetSumOrderByAggregateInput = {
   totalVotesCast?: Prisma.SortOrder
   rejectedVotes?: Prisma.SortOrder
+  spoiledVotes?: Prisma.SortOrder
   validVotes?: Prisma.SortOrder
 }
 
@@ -751,6 +779,7 @@ export type PinkSheetCreateWithoutEventInput = {
   status?: $Enums.CertificationStatus
   totalVotesCast?: number
   rejectedVotes?: number
+  spoiledVotes?: number
   validVotes?: number
   overVotingFlag?: boolean
   imageUrls?: Prisma.PinkSheetCreateimageUrlsInput | string[]
@@ -770,6 +799,7 @@ export type PinkSheetUncheckedCreateWithoutEventInput = {
   status?: $Enums.CertificationStatus
   totalVotesCast?: number
   rejectedVotes?: number
+  spoiledVotes?: number
   validVotes?: number
   overVotingFlag?: boolean
   imageUrls?: Prisma.PinkSheetCreateimageUrlsInput | string[]
@@ -817,6 +847,7 @@ export type PinkSheetScalarWhereInput = {
   status?: Prisma.EnumCertificationStatusFilter<"PinkSheet"> | $Enums.CertificationStatus
   totalVotesCast?: Prisma.IntFilter<"PinkSheet"> | number
   rejectedVotes?: Prisma.IntFilter<"PinkSheet"> | number
+  spoiledVotes?: Prisma.IntFilter<"PinkSheet"> | number
   validVotes?: Prisma.IntFilter<"PinkSheet"> | number
   overVotingFlag?: Prisma.BoolFilter<"PinkSheet"> | boolean
   imageUrls?: Prisma.StringNullableListFilter<"PinkSheet">
@@ -830,6 +861,7 @@ export type PinkSheetCreateWithoutPollingStationInput = {
   status?: $Enums.CertificationStatus
   totalVotesCast?: number
   rejectedVotes?: number
+  spoiledVotes?: number
   validVotes?: number
   overVotingFlag?: boolean
   imageUrls?: Prisma.PinkSheetCreateimageUrlsInput | string[]
@@ -849,6 +881,7 @@ export type PinkSheetUncheckedCreateWithoutPollingStationInput = {
   status?: $Enums.CertificationStatus
   totalVotesCast?: number
   rejectedVotes?: number
+  spoiledVotes?: number
   validVotes?: number
   overVotingFlag?: boolean
   imageUrls?: Prisma.PinkSheetCreateimageUrlsInput | string[]
@@ -890,6 +923,7 @@ export type PinkSheetCreateWithoutSubmittedByInput = {
   status?: $Enums.CertificationStatus
   totalVotesCast?: number
   rejectedVotes?: number
+  spoiledVotes?: number
   validVotes?: number
   overVotingFlag?: boolean
   imageUrls?: Prisma.PinkSheetCreateimageUrlsInput | string[]
@@ -909,6 +943,7 @@ export type PinkSheetUncheckedCreateWithoutSubmittedByInput = {
   status?: $Enums.CertificationStatus
   totalVotesCast?: number
   rejectedVotes?: number
+  spoiledVotes?: number
   validVotes?: number
   overVotingFlag?: boolean
   imageUrls?: Prisma.PinkSheetCreateimageUrlsInput | string[]
@@ -950,6 +985,7 @@ export type PinkSheetCreateWithoutVoteResultsInput = {
   status?: $Enums.CertificationStatus
   totalVotesCast?: number
   rejectedVotes?: number
+  spoiledVotes?: number
   validVotes?: number
   overVotingFlag?: boolean
   imageUrls?: Prisma.PinkSheetCreateimageUrlsInput | string[]
@@ -970,6 +1006,7 @@ export type PinkSheetUncheckedCreateWithoutVoteResultsInput = {
   status?: $Enums.CertificationStatus
   totalVotesCast?: number
   rejectedVotes?: number
+  spoiledVotes?: number
   validVotes?: number
   overVotingFlag?: boolean
   imageUrls?: Prisma.PinkSheetCreateimageUrlsInput | string[]
@@ -1000,6 +1037,7 @@ export type PinkSheetUpdateWithoutVoteResultsInput = {
   status?: Prisma.EnumCertificationStatusFieldUpdateOperationsInput | $Enums.CertificationStatus
   totalVotesCast?: Prisma.IntFieldUpdateOperationsInput | number
   rejectedVotes?: Prisma.IntFieldUpdateOperationsInput | number
+  spoiledVotes?: Prisma.IntFieldUpdateOperationsInput | number
   validVotes?: Prisma.IntFieldUpdateOperationsInput | number
   overVotingFlag?: Prisma.BoolFieldUpdateOperationsInput | boolean
   imageUrls?: Prisma.PinkSheetUpdateimageUrlsInput | string[]
@@ -1020,6 +1058,7 @@ export type PinkSheetUncheckedUpdateWithoutVoteResultsInput = {
   status?: Prisma.EnumCertificationStatusFieldUpdateOperationsInput | $Enums.CertificationStatus
   totalVotesCast?: Prisma.IntFieldUpdateOperationsInput | number
   rejectedVotes?: Prisma.IntFieldUpdateOperationsInput | number
+  spoiledVotes?: Prisma.IntFieldUpdateOperationsInput | number
   validVotes?: Prisma.IntFieldUpdateOperationsInput | number
   overVotingFlag?: Prisma.BoolFieldUpdateOperationsInput | boolean
   imageUrls?: Prisma.PinkSheetUpdateimageUrlsInput | string[]
@@ -1034,6 +1073,7 @@ export type PinkSheetCreateWithoutIncidentsInput = {
   status?: $Enums.CertificationStatus
   totalVotesCast?: number
   rejectedVotes?: number
+  spoiledVotes?: number
   validVotes?: number
   overVotingFlag?: boolean
   imageUrls?: Prisma.PinkSheetCreateimageUrlsInput | string[]
@@ -1054,6 +1094,7 @@ export type PinkSheetUncheckedCreateWithoutIncidentsInput = {
   status?: $Enums.CertificationStatus
   totalVotesCast?: number
   rejectedVotes?: number
+  spoiledVotes?: number
   validVotes?: number
   overVotingFlag?: boolean
   imageUrls?: Prisma.PinkSheetCreateimageUrlsInput | string[]
@@ -1084,6 +1125,7 @@ export type PinkSheetUpdateWithoutIncidentsInput = {
   status?: Prisma.EnumCertificationStatusFieldUpdateOperationsInput | $Enums.CertificationStatus
   totalVotesCast?: Prisma.IntFieldUpdateOperationsInput | number
   rejectedVotes?: Prisma.IntFieldUpdateOperationsInput | number
+  spoiledVotes?: Prisma.IntFieldUpdateOperationsInput | number
   validVotes?: Prisma.IntFieldUpdateOperationsInput | number
   overVotingFlag?: Prisma.BoolFieldUpdateOperationsInput | boolean
   imageUrls?: Prisma.PinkSheetUpdateimageUrlsInput | string[]
@@ -1104,6 +1146,7 @@ export type PinkSheetUncheckedUpdateWithoutIncidentsInput = {
   status?: Prisma.EnumCertificationStatusFieldUpdateOperationsInput | $Enums.CertificationStatus
   totalVotesCast?: Prisma.IntFieldUpdateOperationsInput | number
   rejectedVotes?: Prisma.IntFieldUpdateOperationsInput | number
+  spoiledVotes?: Prisma.IntFieldUpdateOperationsInput | number
   validVotes?: Prisma.IntFieldUpdateOperationsInput | number
   overVotingFlag?: Prisma.BoolFieldUpdateOperationsInput | boolean
   imageUrls?: Prisma.PinkSheetUpdateimageUrlsInput | string[]
@@ -1120,6 +1163,7 @@ export type PinkSheetCreateManyEventInput = {
   status?: $Enums.CertificationStatus
   totalVotesCast?: number
   rejectedVotes?: number
+  spoiledVotes?: number
   validVotes?: number
   overVotingFlag?: boolean
   imageUrls?: Prisma.PinkSheetCreateimageUrlsInput | string[]
@@ -1133,6 +1177,7 @@ export type PinkSheetUpdateWithoutEventInput = {
   status?: Prisma.EnumCertificationStatusFieldUpdateOperationsInput | $Enums.CertificationStatus
   totalVotesCast?: Prisma.IntFieldUpdateOperationsInput | number
   rejectedVotes?: Prisma.IntFieldUpdateOperationsInput | number
+  spoiledVotes?: Prisma.IntFieldUpdateOperationsInput | number
   validVotes?: Prisma.IntFieldUpdateOperationsInput | number
   overVotingFlag?: Prisma.BoolFieldUpdateOperationsInput | boolean
   imageUrls?: Prisma.PinkSheetUpdateimageUrlsInput | string[]
@@ -1152,6 +1197,7 @@ export type PinkSheetUncheckedUpdateWithoutEventInput = {
   status?: Prisma.EnumCertificationStatusFieldUpdateOperationsInput | $Enums.CertificationStatus
   totalVotesCast?: Prisma.IntFieldUpdateOperationsInput | number
   rejectedVotes?: Prisma.IntFieldUpdateOperationsInput | number
+  spoiledVotes?: Prisma.IntFieldUpdateOperationsInput | number
   validVotes?: Prisma.IntFieldUpdateOperationsInput | number
   overVotingFlag?: Prisma.BoolFieldUpdateOperationsInput | boolean
   imageUrls?: Prisma.PinkSheetUpdateimageUrlsInput | string[]
@@ -1169,6 +1215,7 @@ export type PinkSheetUncheckedUpdateManyWithoutEventInput = {
   status?: Prisma.EnumCertificationStatusFieldUpdateOperationsInput | $Enums.CertificationStatus
   totalVotesCast?: Prisma.IntFieldUpdateOperationsInput | number
   rejectedVotes?: Prisma.IntFieldUpdateOperationsInput | number
+  spoiledVotes?: Prisma.IntFieldUpdateOperationsInput | number
   validVotes?: Prisma.IntFieldUpdateOperationsInput | number
   overVotingFlag?: Prisma.BoolFieldUpdateOperationsInput | boolean
   imageUrls?: Prisma.PinkSheetUpdateimageUrlsInput | string[]
@@ -1184,6 +1231,7 @@ export type PinkSheetCreateManyPollingStationInput = {
   status?: $Enums.CertificationStatus
   totalVotesCast?: number
   rejectedVotes?: number
+  spoiledVotes?: number
   validVotes?: number
   overVotingFlag?: boolean
   imageUrls?: Prisma.PinkSheetCreateimageUrlsInput | string[]
@@ -1197,6 +1245,7 @@ export type PinkSheetUpdateWithoutPollingStationInput = {
   status?: Prisma.EnumCertificationStatusFieldUpdateOperationsInput | $Enums.CertificationStatus
   totalVotesCast?: Prisma.IntFieldUpdateOperationsInput | number
   rejectedVotes?: Prisma.IntFieldUpdateOperationsInput | number
+  spoiledVotes?: Prisma.IntFieldUpdateOperationsInput | number
   validVotes?: Prisma.IntFieldUpdateOperationsInput | number
   overVotingFlag?: Prisma.BoolFieldUpdateOperationsInput | boolean
   imageUrls?: Prisma.PinkSheetUpdateimageUrlsInput | string[]
@@ -1216,6 +1265,7 @@ export type PinkSheetUncheckedUpdateWithoutPollingStationInput = {
   status?: Prisma.EnumCertificationStatusFieldUpdateOperationsInput | $Enums.CertificationStatus
   totalVotesCast?: Prisma.IntFieldUpdateOperationsInput | number
   rejectedVotes?: Prisma.IntFieldUpdateOperationsInput | number
+  spoiledVotes?: Prisma.IntFieldUpdateOperationsInput | number
   validVotes?: Prisma.IntFieldUpdateOperationsInput | number
   overVotingFlag?: Prisma.BoolFieldUpdateOperationsInput | boolean
   imageUrls?: Prisma.PinkSheetUpdateimageUrlsInput | string[]
@@ -1233,6 +1283,7 @@ export type PinkSheetUncheckedUpdateManyWithoutPollingStationInput = {
   status?: Prisma.EnumCertificationStatusFieldUpdateOperationsInput | $Enums.CertificationStatus
   totalVotesCast?: Prisma.IntFieldUpdateOperationsInput | number
   rejectedVotes?: Prisma.IntFieldUpdateOperationsInput | number
+  spoiledVotes?: Prisma.IntFieldUpdateOperationsInput | number
   validVotes?: Prisma.IntFieldUpdateOperationsInput | number
   overVotingFlag?: Prisma.BoolFieldUpdateOperationsInput | boolean
   imageUrls?: Prisma.PinkSheetUpdateimageUrlsInput | string[]
@@ -1248,6 +1299,7 @@ export type PinkSheetCreateManySubmittedByInput = {
   status?: $Enums.CertificationStatus
   totalVotesCast?: number
   rejectedVotes?: number
+  spoiledVotes?: number
   validVotes?: number
   overVotingFlag?: boolean
   imageUrls?: Prisma.PinkSheetCreateimageUrlsInput | string[]
@@ -1261,6 +1313,7 @@ export type PinkSheetUpdateWithoutSubmittedByInput = {
   status?: Prisma.EnumCertificationStatusFieldUpdateOperationsInput | $Enums.CertificationStatus
   totalVotesCast?: Prisma.IntFieldUpdateOperationsInput | number
   rejectedVotes?: Prisma.IntFieldUpdateOperationsInput | number
+  spoiledVotes?: Prisma.IntFieldUpdateOperationsInput | number
   validVotes?: Prisma.IntFieldUpdateOperationsInput | number
   overVotingFlag?: Prisma.BoolFieldUpdateOperationsInput | boolean
   imageUrls?: Prisma.PinkSheetUpdateimageUrlsInput | string[]
@@ -1280,6 +1333,7 @@ export type PinkSheetUncheckedUpdateWithoutSubmittedByInput = {
   status?: Prisma.EnumCertificationStatusFieldUpdateOperationsInput | $Enums.CertificationStatus
   totalVotesCast?: Prisma.IntFieldUpdateOperationsInput | number
   rejectedVotes?: Prisma.IntFieldUpdateOperationsInput | number
+  spoiledVotes?: Prisma.IntFieldUpdateOperationsInput | number
   validVotes?: Prisma.IntFieldUpdateOperationsInput | number
   overVotingFlag?: Prisma.BoolFieldUpdateOperationsInput | boolean
   imageUrls?: Prisma.PinkSheetUpdateimageUrlsInput | string[]
@@ -1297,6 +1351,7 @@ export type PinkSheetUncheckedUpdateManyWithoutSubmittedByInput = {
   status?: Prisma.EnumCertificationStatusFieldUpdateOperationsInput | $Enums.CertificationStatus
   totalVotesCast?: Prisma.IntFieldUpdateOperationsInput | number
   rejectedVotes?: Prisma.IntFieldUpdateOperationsInput | number
+  spoiledVotes?: Prisma.IntFieldUpdateOperationsInput | number
   validVotes?: Prisma.IntFieldUpdateOperationsInput | number
   overVotingFlag?: Prisma.BoolFieldUpdateOperationsInput | boolean
   imageUrls?: Prisma.PinkSheetUpdateimageUrlsInput | string[]
@@ -1353,6 +1408,7 @@ export type PinkSheetSelect<ExtArgs extends runtime.Types.Extensions.InternalArg
   status?: boolean
   totalVotesCast?: boolean
   rejectedVotes?: boolean
+  spoiledVotes?: boolean
   validVotes?: boolean
   overVotingFlag?: boolean
   imageUrls?: boolean
@@ -1375,6 +1431,7 @@ export type PinkSheetSelectCreateManyAndReturn<ExtArgs extends runtime.Types.Ext
   status?: boolean
   totalVotesCast?: boolean
   rejectedVotes?: boolean
+  spoiledVotes?: boolean
   validVotes?: boolean
   overVotingFlag?: boolean
   imageUrls?: boolean
@@ -1394,6 +1451,7 @@ export type PinkSheetSelectUpdateManyAndReturn<ExtArgs extends runtime.Types.Ext
   status?: boolean
   totalVotesCast?: boolean
   rejectedVotes?: boolean
+  spoiledVotes?: boolean
   validVotes?: boolean
   overVotingFlag?: boolean
   imageUrls?: boolean
@@ -1413,6 +1471,7 @@ export type PinkSheetSelectScalar = {
   status?: boolean
   totalVotesCast?: boolean
   rejectedVotes?: boolean
+  spoiledVotes?: boolean
   validVotes?: boolean
   overVotingFlag?: boolean
   imageUrls?: boolean
@@ -1421,7 +1480,7 @@ export type PinkSheetSelectScalar = {
   updatedAt?: boolean
 }
 
-export type PinkSheetOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "eventId" | "pollingStationId" | "submittedById" | "status" | "totalVotesCast" | "rejectedVotes" | "validVotes" | "overVotingFlag" | "imageUrls" | "submissionMethod" | "createdAt" | "updatedAt", ExtArgs["result"]["pinkSheet"]>
+export type PinkSheetOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "eventId" | "pollingStationId" | "submittedById" | "status" | "totalVotesCast" | "rejectedVotes" | "spoiledVotes" | "validVotes" | "overVotingFlag" | "imageUrls" | "submissionMethod" | "createdAt" | "updatedAt", ExtArgs["result"]["pinkSheet"]>
 export type PinkSheetInclude<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   event?: boolean | Prisma.ElectionEventDefaultArgs<ExtArgs>
   pollingStation?: boolean | Prisma.PollingStationDefaultArgs<ExtArgs>
@@ -1458,6 +1517,7 @@ export type $PinkSheetPayload<ExtArgs extends runtime.Types.Extensions.InternalA
     status: $Enums.CertificationStatus
     totalVotesCast: number
     rejectedVotes: number
+    spoiledVotes: number
     validVotes: number
     overVotingFlag: boolean
     imageUrls: string[]
@@ -1899,6 +1959,7 @@ export interface PinkSheetFieldRefs {
   readonly status: Prisma.FieldRef<"PinkSheet", 'CertificationStatus'>
   readonly totalVotesCast: Prisma.FieldRef<"PinkSheet", 'Int'>
   readonly rejectedVotes: Prisma.FieldRef<"PinkSheet", 'Int'>
+  readonly spoiledVotes: Prisma.FieldRef<"PinkSheet", 'Int'>
   readonly validVotes: Prisma.FieldRef<"PinkSheet", 'Int'>
   readonly overVotingFlag: Prisma.FieldRef<"PinkSheet", 'Boolean'>
   readonly imageUrls: Prisma.FieldRef<"PinkSheet", 'String[]'>

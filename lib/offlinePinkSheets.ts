@@ -7,6 +7,7 @@ export interface OfflinePinkSheetEntry {
   stationNo: number | null;
   registeredVoters: number;
   rejectedVotes: number;
+  spoiledVotes?: number;
   votes: Record<string, number>;
   revisionReason?: string;
   savedAt: string;
@@ -26,6 +27,7 @@ export interface ParsedPinkSheetCsv {
   stationName: string;
   regionName: string;
   rejectedVotes: number;
+  spoiledVotes: number;
   votes: Record<string, number>;
   validVotes: number;
   totalVotesCast: number;
@@ -123,6 +125,7 @@ export function buildPinkSheetCsv(params: {
   stationName: string;
   regionName: string;
   rejectedVotes: number;
+  spoiledVotes?: number;
   votes: Record<string, number>;
   candidates: CsvCandidateMeta[];
 }): string {
@@ -161,6 +164,18 @@ export function buildPinkSheetCsv(params: {
       'REJECTED',
       'Rejected Ballots',
       escapeCsvCell(Math.max(0, Math.floor(Number(params.rejectedVotes) || 0))),
+    ].join(',')
+  );
+
+  rows.push(
+    [
+      escapeCsvCell(params.stationCode),
+      escapeCsvCell(params.stationName),
+      escapeCsvCell(params.regionName),
+      '0',
+      'SPOILED',
+      'Spoiled Ballots',
+      escapeCsvCell(Math.max(0, Math.floor(Number(params.spoiledVotes) || 0))),
     ].join(',')
   );
 
@@ -227,6 +242,7 @@ export function buildWhatsAppSummary(params: {
   regionName: string;
   registeredVoters: number;
   rejectedVotes: number;
+  spoiledVotes?: number;
   votes: Record<string, number>;
   candidates: CsvCandidateMeta[];
 }): string {
@@ -242,12 +258,13 @@ export function buildWhatsAppSummary(params: {
 
   const valid = entries.reduce((s, x) => s + x.votes, 0);
   const rej = Math.max(0, Math.floor(Number(params.rejectedVotes) || 0));
+  const spoiled = Math.max(0, Math.floor(Number(params.spoiledVotes) || 0));
   const cast = valid + rej;
 
   const lines = [
     `*NDC 2026 RESULTS — ${params.stationName.toUpperCase()}*`,
     `Centre: ${params.stationCode} | Region: ${params.regionName}`,
-    `Valid: ${valid} | Rejected: ${rej} | Total Cast: ${cast}/${params.registeredVoters}`,
+    `Valid: ${valid} | Rejected: ${rej} | In Box: ${cast}/${params.registeredVoters} | Spoiled: ${spoiled}`,
     '',
     ...entries.map((e) => `#${e.pos} ${e.name}: *${e.votes}*`),
   ];
@@ -299,6 +316,7 @@ export function parsePinkSheetCsv(
   let stationName = '';
   let regionName = '';
   let rejectedVotes = 0;
+  let spoiledVotes = 0;
   const votes: Record<string, number> = {};
   let matchedRows = 0;
 
@@ -322,6 +340,12 @@ export function parsePinkSheetCsv(
 
     const rawCandCode = idxCandCode !== -1 ? (cols[idxCandCode] || '').trim().toUpperCase() : '';
     const rawPos = idxBallotPos !== -1 ? parseInt(cols[idxBallotPos] || '', 10) : NaN;
+
+    if (rawCandCode === 'SPOILED' || rawCandCode === 'SPOILED_BALLOTS') {
+      spoiledVotes = parsedVotes;
+      matchedRows++;
+      continue;
+    }
 
     if (rawCandCode === 'REJECTED' || rawCandCode === 'REJECTED_BALLOTS' || rawPos === 0) {
       rejectedVotes = parsedVotes;
@@ -352,6 +376,7 @@ export function parsePinkSheetCsv(
       stationName,
       regionName,
       rejectedVotes,
+      spoiledVotes,
       votes,
       validVotes,
       totalVotesCast: validVotes + rejectedVotes,

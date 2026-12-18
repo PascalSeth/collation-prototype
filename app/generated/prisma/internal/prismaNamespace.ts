@@ -1709,6 +1709,7 @@ export const PinkSheetScalarFieldEnum = {
   status: 'status',
   totalVotesCast: 'totalVotesCast',
   rejectedVotes: 'rejectedVotes',
+  spoiledVotes: 'spoiledVotes',
   validVotes: 'validVotes',
   overVotingFlag: 'overVotingFlag',
   imageUrls: 'imageUrls',

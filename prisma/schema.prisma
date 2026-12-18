@@ -239,6 +239,7 @@ model PinkSheet {
   status           CertificationStatus @default(PENDING)
   totalVotesCast   Int                 @default(0)
   rejectedVotes    Int                 @default(0)
+  spoiledVotes     Int                 @default(0)
   validVotes       Int                 @default(0)
   overVotingFlag   Boolean             @default(false)
   imageUrls        String[]            // Uploaded pink sheet document images

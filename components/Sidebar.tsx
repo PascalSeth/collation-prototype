@@ -98,7 +98,6 @@ function Sidebar({ isCollapsed, setIsCollapsed, isMobileOpen, onCloseMobile }: S
   const menuItems = [
     { href: '/', label: 'Overview', icon: LayoutDashboard },
     { href: '/pink-sheets', label: 'Pink Sheets', icon: FileText },
-    { href: '/verification', label: 'Verification', icon: ShieldCheck },
     { href: '/regions', label: 'Regional Map', icon: Globe },
     { href: '/agents', label: 'Agents', icon: Users },
     {

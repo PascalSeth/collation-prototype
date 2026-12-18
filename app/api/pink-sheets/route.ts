@@ -103,6 +103,7 @@ export async function GET(request: Request) {
         updatedAt: ps.updatedAt.toISOString().replace('T', ' ').slice(0, 16),
         totalCast: ps.totalVotesCast,
         rejected: ps.rejectedVotes,
+        spoiled: ps.spoiledVotes || 0,
         valid: ps.validVotes,
         status: ps.status,
         overVoting: ps.overVotingFlag,
@@ -140,11 +141,11 @@ export async function POST(request: Request) {
       stationCode,
       submittedById,
       rejectedVotes,
+      spoiledVotes,
       votes,
       imageUrls,
       submissionMethod,
       revisionReason,
-      agentPassword,
     } = body;
 
     const currentUser = await getAuthenticatedUser();
@@ -234,7 +235,9 @@ export async function POST(request: Request) {
     }
 
     // Authoritative server-side math calculation (never trust client-submitted totals)
+    // Official Pink Sheet rule: Total Votes in Box = Valid + Rejected (Spoiled ballots are tracked separately from Section C)
     const rej = Math.max(0, Math.floor(Number(rejectedVotes) || 0));
+    const spoiled = Math.max(0, Math.floor(Number(spoiledVotes) || 0));
     const eventCandidates = targetEvent.candidates.map((ec) => ec.candidate);
     const candidateByCodeOrId = new Map<string, { id: string; code: string }>();
     for (const c of eventCandidates) {
@@ -301,12 +304,21 @@ export async function POST(request: Request) {
       existingPinkSheet.voteResults.forEach((vr) => {
         previousVotesMap[vr.candidate.code] = vr.votesCount;
       });
+      previousVotesMap.REJECTED = existingPinkSheet.rejectedVotes || 0;
+      previousVotesMap.SPOILED = existingPinkSheet.spoiledVotes || 0;
+
+      const afterVotesMap: Record<string, number> = {
+        ...normalizedVotesByCode,
+        REJECTED: rej,
+        SPOILED: spoiled,
+      };
 
       const updatedPinkSheet = await prisma.pinkSheet.update({
         where: { id: existingPinkSheet.id },
         data: {
           totalVotesCast: cast,
           rejectedVotes: rej,
+          spoiledVotes: spoiled,
           validVotes: val,
           overVotingFlag,
           imageUrls: mergedImages,
@@ -354,7 +366,7 @@ export async function POST(request: Request) {
           targetId: `${station.name} (${station.code})`,
           reason: effectiveRevisionReason,
           beforeValue: JSON.stringify(previousVotesMap),
-          afterValue: JSON.stringify(normalizedVotesByCode),
+          afterValue: JSON.stringify(afterVotesMap),
         },
       });
 
@@ -376,6 +388,7 @@ export async function POST(request: Request) {
         submittedById: userId,
         totalVotesCast: cast,
         rejectedVotes: rej,
+        spoiledVotes: spoiled,
         validVotes: val,
         overVotingFlag,
         imageUrls: incomingImages,
@@ -417,8 +430,12 @@ export async function POST(request: Request) {
         actionLabel: overVotingFlag ? 'Over-Voting Flagged' : 'Submitted',
         targetEntity: 'PinkSheet',
         targetId: `${station.name} (${station.code})`,
-        afterValue: JSON.stringify(normalizedVotesByCode),
-        reason: `Submitted ${val.toLocaleString()} valid + ${rej.toLocaleString()} rejected = ${cast.toLocaleString()} / ${centerMaxVoters.toLocaleString()} max voters.`,
+        afterValue: JSON.stringify({
+          ...normalizedVotesByCode,
+          REJECTED: rej,
+          SPOILED: spoiled,
+        }),
+        reason: `Submitted ${val.toLocaleString()} valid + ${rej.toLocaleString()} rejected = ${cast.toLocaleString()} in box (${spoiled.toLocaleString()} spoiled) / ${centerMaxVoters.toLocaleString()} max voters.`,
       },
     });
 

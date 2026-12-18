@@ -87,6 +87,11 @@ function computeJsonDiff(
   const afterObj = tryParseJsonObject(afterRaw);
   if (!beforeObj && !afterObj) return null;
 
+  const specialLabels: Record<string, string> = {
+    REJECTED: 'Rejected Ballots',
+    SPOILED: 'Spoiled Ballots',
+  };
+
   const keys = Array.from(new Set([...Object.keys(beforeObj || {}), ...Object.keys(afterObj || {})]));
   const rows: ParsedDiffRow[] = [];
 
@@ -97,6 +102,9 @@ function computeJsonDiff(
     const aStr = aVal === undefined || aVal === null ? '—' : String(aVal);
     if (bStr === aStr) continue;
 
+    // On initial submission (no beforeObj), skip 0-vote entries so only actual recorded votes appear
+    if (!beforeObj && (aVal === 0 || aStr === '0')) continue;
+
     const bNum = typeof bVal === 'number' ? bVal : Number(bVal);
     const aNum = typeof aVal === 'number' ? aVal : Number(aVal);
     const delta = !Number.isNaN(bNum) && !Number.isNaN(aNum) && bVal !== undefined && aVal !== undefined
@@ -105,12 +113,21 @@ function computeJsonDiff(
 
     rows.push({
       key,
-      label: candidateNames[key] || key,
+      label: specialLabels[key] || candidateNames[key] || key,
       before: bStr,
       after: aStr,
       delta,
     });
   }
+
+  // Keep Ballot #8 (NEC-08) first when present, then largest change / vote total
+  rows.sort((a, b) => {
+    if (a.key === 'NEC-08') return -1;
+    if (b.key === 'NEC-08') return 1;
+    const aMag = a.delta !== null ? Math.abs(a.delta) : Number(a.after) || 0;
+    const bMag = b.delta !== null ? Math.abs(b.delta) : Number(b.after) || 0;
+    return bMag - aMag;
+  });
 
   return rows;
 }
@@ -136,7 +153,7 @@ function categoryRoute(cat: Exclude<AuditCategory, 'ALL'>): { href: string; labe
     case 'INCIDENT':
       return { href: '/incidents', label: 'Incidents' };
     case 'CERTIFICATION':
-      return { href: '/verification', label: 'Verification' };
+      return { href: '/regions', label: 'Regional Map' };
     case 'USER':
       return { href: '/agents', label: 'Field Agents' };
     default:
@@ -174,8 +191,8 @@ export default function AuditPage() {
   const [refreshing, setRefreshing] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
 
-  // Filters
-  const [category, setCategory] = useState<AuditCategory>('ALL');
+  // Filters (default to Pink Sheets so voting changes entered by agents show first)
+  const [category, setCategory] = useState<AuditCategory>('PINK_SHEET');
   const [roleFilter, setRoleFilter] = useState<string>('ALL');
   const [range, setRange] = useState<TimeRange>('all');
   const [changesOnly, setChangesOnly] = useState(false);
@@ -785,20 +802,50 @@ export default function AuditPage() {
                               {ROLE_LABELS[log.userRole] || log.userRole}
                             </span>
 
-                            {/* Compact diff preview */}
-                            {jsonDiff ? (
-                              <span className="font-mono text-[10px] text-blue-700 bg-blue-50 px-1.5 py-0.2 rounded shrink-0">
-                                {jsonDiff.length} {jsonDiff.length === 1 ? 'tally' : 'tallies'} changed
-                              </span>
-                            ) : log.beforeValue || log.afterValue ? (
-                              <span className="inline-flex items-center gap-1 font-mono text-[10px] text-slate-500 shrink-0 max-w-[180px] truncate">
-                                <span className="line-through text-slate-400">{log.beforeValue || 'none'}</span>
-                                <ArrowRight size={9} />
-                                <span className="font-semibold text-slate-800">{log.afterValue}</span>
-                              </span>
-                            ) : log.reason ? (
-                              <span className="truncate max-w-[200px] text-slate-400">{log.reason}</span>
-                            ) : null}
+            {/* Compact inline vote changes entered/edited by agent */}
+            {jsonDiff && jsonDiff.length > 0 ? (
+              <div className="flex items-center gap-1.5 flex-wrap pt-1">
+                {jsonDiff.slice(0, 3).map((row) => (
+                  <span
+                    key={row.key}
+                    className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-medium tabular-nums border ${
+                      row.key === 'NEC-08'
+                        ? 'bg-emerald-50 border-emerald-200 text-emerald-900 font-semibold'
+                        : 'bg-slate-50 border-slate-200/80 text-slate-700'
+                    }`}
+                  >
+                    <span className="truncate max-w-[115px]">{row.label}</span>
+                    {row.before !== '—' ? (
+                      <span className="font-mono">
+                        <span className="text-slate-400 line-through">{row.before}</span>
+                        <span className="mx-0.5 text-slate-400">→</span>
+                        <strong className="text-slate-900">{row.after}</strong>
+                        {row.delta !== null && (
+                          <span className={row.delta > 0 ? 'text-emerald-700 ml-0.5' : 'text-red-600 ml-0.5'}>
+                            ({row.delta > 0 ? `+${row.delta}` : row.delta})
+                          </span>
+                        )}
+                      </span>
+                    ) : (
+                      <strong className="font-mono text-slate-900">{row.after}</strong>
+                    )}
+                  </span>
+                ))}
+                {jsonDiff.length > 3 && (
+                  <span className="text-[10px] font-semibold text-slate-400">
+                    +{jsonDiff.length - 3} more
+                  </span>
+                )}
+              </div>
+            ) : log.beforeValue || log.afterValue ? (
+              <div className="flex items-center gap-1 font-mono text-[10px] text-slate-500 pt-0.5">
+                <span className="line-through text-slate-400">{log.beforeValue || 'none'}</span>
+                <ArrowRight size={9} />
+                <span className="font-semibold text-slate-800">{log.afterValue}</span>
+              </div>
+            ) : log.reason ? (
+              <p className="text-[10px] text-slate-400 truncate pt-0.5">{log.reason}</p>
+            ) : null}
                           </div>
                         </div>
                       </button>
