@@ -1,7 +1,6 @@
 'use client'
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
-import Image from 'next/image';
 import { usePathname, useRouter } from 'next/navigation';
 import {
   LayoutDashboard,
@@ -42,25 +41,13 @@ function Sidebar({ isCollapsed, setIsCollapsed, isMobileOpen, onCloseMobile }: S
 
   const [pendingIncidentsCount, setPendingIncidentsCount] = useState<number>(0);
 
-  const fetchIncidentsCount = async () => {
-    try {
-      const res = await fetch('/api/incidents');
-      if (res.ok) {
-        const data = await res.json();
-        // Detect new unchecked incidents (PENDING status)
-        const pendingCount = (data || []).filter((i: any) => i.status === 'PENDING').length;
-        setPendingIncidentsCount(pendingCount);
-      }
-    } catch (err) {
-      console.error('Error fetching dynamic incident count:', err);
-    }
-  };
-
   useEffect(() => {
+    let active = true;
+
     async function fetchProfile() {
       try {
         const res = await fetch('/api/auth/profile');
-        if (res.ok) {
+        if (res.ok && active) {
           const data = await res.json();
           setProfile(data);
         }
@@ -68,17 +55,32 @@ function Sidebar({ isCollapsed, setIsCollapsed, isMobileOpen, onCloseMobile }: S
         console.error('Error loading profile in sidebar:', err);
       }
     }
-    fetchProfile();
-    fetchIncidentsCount();
+
+    async function fetchIncidentsCount() {
+      try {
+        const res = await fetch('/api/incidents');
+        if (res.ok && active) {
+          const data = await res.json();
+          const pendingCount = (data || []).filter((i: { status?: string }) => i.status === 'PENDING').length;
+          setPendingIncidentsCount(pendingCount);
+        }
+      } catch (err) {
+        console.error('Error fetching dynamic incident count:', err);
+      }
+    }
+
+    void fetchProfile();
+    void fetchIncidentsCount();
 
     // Real-time automatic detection of new unchecked incidents every 6 seconds
-    const interval = setInterval(fetchIncidentsCount, 6000);
-    const handleUpdate = () => fetchIncidentsCount();
+    const interval = setInterval(() => void fetchIncidentsCount(), 6000);
+    const handleUpdate = () => void fetchIncidentsCount();
 
     window.addEventListener('incident-updated', handleUpdate);
     window.addEventListener('focus', handleUpdate);
 
     return () => {
+      active = false;
       clearInterval(interval);
       window.removeEventListener('incident-updated', handleUpdate);
       window.removeEventListener('focus', handleUpdate);

@@ -75,42 +75,45 @@ function Topbar({ setIsMobileOpen }: TopbarProps) {
   const [showUserDropdown, setShowUserDropdown] = useState(false);
   const [liveIncidents, setLiveIncidents] = useState<LiveIncident[]>([]);
 
-  const fetchProfile = async () => {
-    try {
-      const res = await fetch('/api/auth/profile');
-      if (res.ok) {
-        const data = await res.json();
-        setProfile(data);
-      }
-    } catch (err) {
-      console.error('Error fetching profile:', err);
-    }
-  };
-
-  const fetchLiveIncidents = async () => {
-    try {
-      const url = selectedEvent?.id ? `/api/incidents?eventId=${selectedEvent.id}` : '/api/incidents';
-      const res = await fetch(url);
-      if (res.ok) {
-        const data = await res.json();
-        setLiveIncidents(data || []);
-      }
-    } catch (err) {
-      console.error('Error fetching live incidents for topbar:', err);
-    }
-  };
-
   useEffect(() => {
-    fetchProfile();
-    fetchLiveIncidents();
+    let active = true;
 
-    const interval = setInterval(fetchLiveIncidents, 6000);
-    const handleUpdate = () => fetchLiveIncidents();
+    async function fetchProfile() {
+      try {
+        const res = await fetch('/api/auth/profile');
+        if (res.ok && active) {
+          const data = await res.json();
+          setProfile(data);
+        }
+      } catch (err) {
+        console.error('Error fetching profile:', err);
+      }
+    }
+
+    async function fetchLiveIncidents() {
+      try {
+        const url = selectedEvent?.id ? `/api/incidents?eventId=${selectedEvent.id}` : '/api/incidents';
+        const res = await fetch(url);
+        if (res.ok && active) {
+          const data = await res.json();
+          setLiveIncidents(data || []);
+        }
+      } catch (err) {
+        console.error('Error fetching live incidents for topbar:', err);
+      }
+    }
+
+    void fetchProfile();
+    void fetchLiveIncidents();
+
+    const interval = setInterval(() => void fetchLiveIncidents(), 6000);
+    const handleUpdate = () => void fetchLiveIncidents();
 
     window.addEventListener('incident-updated', handleUpdate);
     window.addEventListener('focus', handleUpdate);
 
     return () => {
+      active = false;
       clearInterval(interval);
       window.removeEventListener('incident-updated', handleUpdate);
       window.removeEventListener('focus', handleUpdate);

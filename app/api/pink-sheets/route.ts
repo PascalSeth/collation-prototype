@@ -1,6 +1,5 @@
 import { NextResponse } from 'next/server';
 import prisma from '../../../lib/prisma';
-import { hashPassword } from '../../../lib/auth';
 import { getAuthenticatedUser, requireRoles } from '../../../lib/serverAuth';
 
 export async function GET(request: Request) {
