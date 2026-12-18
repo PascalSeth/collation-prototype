@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import prisma from '../../../../lib/prisma';
+import { getAuthenticatedUser } from '../../../../lib/serverAuth';
 
 export async function GET(request: Request) {
   try {
@@ -9,8 +10,20 @@ export async function GET(request: Request) {
     const directOnly = searchParams.get('directOnly') === 'true';
     const eventId = searchParams.get('eventId');
 
+    const currentUser = await getAuthenticatedUser();
+    const isFieldRole =
+      currentUser?.role === 'COLLATION_AGENT' || currentUser?.role === 'POLLING_OBSERVER';
+
     const where: any = {};
-    if (constituencyId) {
+    if (isFieldRole && currentUser?.assignedStationId) {
+      // Field agents strictly see only their designated voting centre
+      where.id = currentUser.assignedStationId;
+    } else if (isFieldRole && currentUser?.assignedRegionId) {
+      where.OR = [
+        { regionId: currentUser.assignedRegionId },
+        { constituency: { regionId: currentUser.assignedRegionId } },
+      ];
+    } else if (constituencyId) {
       where.constituencyId = constituencyId;
     } else if (regionId) {
       if (directOnly) {

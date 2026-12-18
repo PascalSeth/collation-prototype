@@ -110,6 +110,17 @@ const NEC_CANDIDATES = [
 async function main() {
   console.log("🧹 Clearing existing election data...");
 
+  // Preserve any uploaded remote/Supabase Storage candidate photos before resetting
+  const existingCandidates = await prisma.candidate.findMany({
+    select: { code: true, photoUrl: true },
+  });
+  const preservedRemotePhotoByCode = new Map<string, string>();
+  for (const c of existingCandidates) {
+    if (c.photoUrl && (c.photoUrl.startsWith("https://") || c.photoUrl.startsWith("http://"))) {
+      preservedRemotePhotoByCode.set(c.code.toUpperCase(), c.photoUrl);
+    }
+  }
+
   await prisma.voteResult.deleteMany();
   await prisma.incident.deleteMany();
   await prisma.pinkSheet.deleteMany();
@@ -209,14 +220,15 @@ async function main() {
   // 5. Seed 32 NEC Candidates from the Official Notice of Poll and link them to the event
   for (const cand of NEC_CANDIDATES) {
     const paddedPos = String(cand.pos).padStart(2, "0");
+    const code = `NEC-${paddedPos}`;
     const createdCandidate = await prisma.candidate.create({
       data: {
-        code: `NEC-${paddedPos}`,
+        code,
         name: cand.name,
         shortName: cand.shortName,
         currentRole: `NEC Member Aspirant · Ballot #${cand.pos}`,
         colorHex: COLOR_PALETTE[(cand.pos - 1) % COLOR_PALETTE.length],
-        photoUrl: `/candidates/nec-${paddedPos}.jpg`,
+        photoUrl: preservedRemotePhotoByCode.get(code) || `/candidates/nec-${paddedPos}.jpg`,
       },
     });
 
@@ -231,10 +243,10 @@ async function main() {
 
   console.log(`✅ Seeded ${NEC_CANDIDATES.length} NEC Candidates & linked to NDC 2026 National Executive Elections`);
 
-  // 6. Ensure Admin User (admin / admin) and Collation Agent (niitan / niitan) exist
+  // 6. Keep ONLY the Admin User (admin / admin) and remove all other users
   await prisma.user.deleteMany({
     where: {
-      email: { notIn: ["admin@ndc.gh", "niitan@ndc.gh"] },
+      NOT: { email: "admin@ndc.gh" },
     },
   });
 
@@ -260,29 +272,7 @@ async function main() {
     },
   });
 
-  await prisma.user.upsert({
-    where: { email: "niitan@ndc.gh" },
-    update: {
-      customId: "niitan",
-      name: "Team Nii Tan Agent",
-      role: "COLLATION_AGENT",
-      passwordHash: "61e25e542babf9e17505dcb33c1d64d570cedefc998a320f8c8557c35a534101", // SHA-256 hash of "niitan"
-      plainPassword: null,
-      eventPin: null,
-      pinHash: null,
-      status: "Active",
-    },
-    create: {
-      email: "niitan@ndc.gh",
-      customId: "niitan",
-      name: "Team Nii Tan Agent",
-      role: "COLLATION_AGENT",
-      passwordHash: "61e25e542babf9e17505dcb33c1d64d570cedefc998a320f8c8557c35a534101", // SHA-256 hash of "niitan"
-      status: "Active",
-    },
-  });
-
-  console.log("✅ Seeded Admin User (admin / admin) and Collation Agent (niitan / niitan)");
+  console.log("✅ Kept Admin User only (admin / admin)");
   console.log("🌱 Seeding finished successfully.");
 }
 

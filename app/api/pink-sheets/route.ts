@@ -24,9 +24,24 @@ export async function GET(request: Request) {
       return NextResponse.json([]);
     }
 
+    const currentUser = await getAuthenticatedUser();
+    const isFieldRole =
+      currentUser?.role === 'COLLATION_AGENT' || currentUser?.role === 'POLLING_OBSERVER';
+
     const whereClause: Record<string, unknown> = { eventId: event.id };
     if (statusParam && statusParam !== 'All') {
       whereClause.status = statusParam;
+    }
+    if (isFieldRole && currentUser?.assignedStationId) {
+      // Field agents only see pink sheets for their designated centre
+      whereClause.pollingStationId = currentUser.assignedStationId;
+    } else if (isFieldRole && currentUser?.assignedRegionId) {
+      whereClause.pollingStation = {
+        OR: [
+          { regionId: currentUser.assignedRegionId },
+          { constituency: { regionId: currentUser.assignedRegionId } },
+        ],
+      };
     }
 
     const dbPinkSheets = await prisma.pinkSheet.findMany({
@@ -172,11 +187,34 @@ export async function POST(request: Request) {
       );
     }
 
+    if (
+      submissionMethod === 'CSV_IMPORT' &&
+      currentUser?.role !== 'SUPER_ADMIN' &&
+      currentUser?.role !== 'HQ_ADMIN'
+    ) {
+      return NextResponse.json(
+        { error: 'Forbidden: Only HQ Admin and Super Admin can import CSV results.' },
+        { status: 403 }
+      );
+    }
+
     const isFieldRole = currentUser && (currentUser.role === 'COLLATION_AGENT' || currentUser.role === 'POLLING_OBSERVER');
 
-    // Auto-bind allocated station for field observers & collation agents if allocated
+    // Strict designated-centre enforcement for field agents & observers
     let targetStationCode = stationCode;
     if (isFieldRole && currentUser.assignedStation?.code) {
+      if (
+        stationCode &&
+        stationCode !== currentUser.assignedStation.code &&
+        stationCode !== currentUser.assignedStationId
+      ) {
+        return NextResponse.json(
+          {
+            error: `Forbidden: You can only submit results for your designated centre (${currentUser.assignedStation.name}).`,
+          },
+          { status: 403 }
+        );
+      }
       targetStationCode = currentUser.assignedStation.code;
     }
 
@@ -278,44 +316,56 @@ export async function POST(request: Request) {
     const overVotingFlag = centerMaxVoters > 0 && cast > centerMaxVoters;
     const incomingImages: string[] = Array.isArray(imageUrls) ? imageUrls.filter((u): u is string => typeof u === 'string' && u.trim().length > 0) : [];
 
-    // Check if Pink Sheet already exists for this centre
-    const existingPinkSheet = await prisma.pinkSheet.findUnique({
-      where: {
-        eventId_pollingStationId: {
-          eventId: targetEventId,
-          pollingStationId: station.id,
-        },
-      },
-      include: {
-        voteResults: {
-          include: { candidate: true },
-        },
-      },
-    });
+    const afterVotesMap: Record<string, number> = {
+      ...normalizedVotesByCode,
+      REJECTED: rej,
+      SPOILED: spoiled,
+    };
 
-    if (existingPinkSheet) {
-      const mergedImages = Array.from(new Set([...(existingPinkSheet.imageUrls || []), ...incomingImages]));
-      const effectiveRevisionReason =
-        revisionReason && String(revisionReason).trim()
-          ? String(revisionReason).trim()
-          : 'Updated vote counts';
+    const effectiveRevisionReason =
+      revisionReason && String(revisionReason).trim()
+        ? String(revisionReason).trim()
+        : 'Updated vote counts';
+
+    // Atomic transaction: prevents partial vote totals or race-condition crashes when
+    // multiple agents submit simultaneously or double-tap Save on slow mobile networks.
+    const txResult = await prisma.$transaction(async (tx) => {
+      const existingPinkSheet = await tx.pinkSheet.findUnique({
+        where: {
+          eventId_pollingStationId: {
+            eventId: targetEventId,
+            pollingStationId: station.id,
+          },
+        },
+        include: {
+          voteResults: {
+            include: { candidate: true },
+          },
+        },
+      });
+
+      const isRevision = Boolean(existingPinkSheet);
+      const mergedImages = existingPinkSheet
+        ? Array.from(new Set([...(existingPinkSheet.imageUrls || []), ...incomingImages]))
+        : incomingImages;
 
       const previousVotesMap: Record<string, number> = {};
-      existingPinkSheet.voteResults.forEach((vr) => {
-        previousVotesMap[vr.candidate.code] = vr.votesCount;
-      });
-      previousVotesMap.REJECTED = existingPinkSheet.rejectedVotes || 0;
-      previousVotesMap.SPOILED = existingPinkSheet.spoiledVotes || 0;
+      if (existingPinkSheet) {
+        existingPinkSheet.voteResults.forEach((vr) => {
+          previousVotesMap[vr.candidate.code] = vr.votesCount;
+        });
+        previousVotesMap.REJECTED = existingPinkSheet.rejectedVotes || 0;
+        previousVotesMap.SPOILED = existingPinkSheet.spoiledVotes || 0;
+      }
 
-      const afterVotesMap: Record<string, number> = {
-        ...normalizedVotesByCode,
-        REJECTED: rej,
-        SPOILED: spoiled,
-      };
-
-      const updatedPinkSheet = await prisma.pinkSheet.update({
-        where: { id: existingPinkSheet.id },
-        data: {
+      const savedSheet = await tx.pinkSheet.upsert({
+        where: {
+          eventId_pollingStationId: {
+            eventId: targetEventId,
+            pollingStationId: station.id,
+          },
+        },
+        update: {
           totalVotesCast: cast,
           rejectedVotes: rej,
           spoiledVotes: spoiled,
@@ -325,31 +375,43 @@ export async function POST(request: Request) {
           status: overVotingFlag ? 'REJECTED' : 'VERIFIED',
           updatedAt: new Date(),
         },
+        create: {
+          eventId: targetEventId,
+          pollingStationId: station.id,
+          submittedById: userId,
+          totalVotesCast: cast,
+          rejectedVotes: rej,
+          spoiledVotes: spoiled,
+          validVotes: val,
+          overVotingFlag,
+          imageUrls: incomingImages,
+          submissionMethod: submissionMethod || 'APP',
+          status: overVotingFlag ? 'REJECTED' : 'VERIFIED',
+        },
       });
 
-      // Replace VoteResults in a single batch insert (fast for 32+ candidates)
-      await prisma.voteResult.deleteMany({
-        where: { pinkSheetId: existingPinkSheet.id },
+      // Atomically replace all VoteResults inside the same transaction
+      await tx.voteResult.deleteMany({
+        where: { pinkSheetId: savedSheet.id },
       });
 
       if (voteRowsToInsert.length > 0) {
-        await prisma.voteResult.createMany({
+        await tx.voteResult.createMany({
           data: voteRowsToInsert.map((r) => ({
-            pinkSheetId: existingPinkSheet.id,
+            pinkSheetId: savedSheet.id,
             candidateId: r.candidateId,
             votesCount: r.votesCount,
           })),
         });
       }
 
-      // Auto-flag over-voting on revision if still over limit
       if (overVotingFlag) {
-        await prisma.incident.create({
+        await tx.incident.create({
           data: {
             pollingStationId: station.id,
-            pinkSheetId: existingPinkSheet.id,
+            pinkSheetId: savedSheet.id,
             reportedById: userId,
-            issue: `Over-voting on Revision: ${cast.toLocaleString()} votes cast exceeds album max (${centerMaxVoters.toLocaleString()}) at ${station.name} (${station.code})`,
+            issue: `${isRevision ? 'Over-voting on Revision' : 'Over-voting'}: ${cast.toLocaleString()} votes cast exceeds album max (${centerMaxVoters.toLocaleString()}) at ${station.name} (${station.code})`,
             severity: 'CRITICAL',
             status: 'PENDING',
             notes: `Automated integrity check flagged over-voting (+${(cast - centerMaxVoters).toLocaleString()} over album limit).`,
@@ -357,93 +419,32 @@ export async function POST(request: Request) {
         });
       }
 
-      await prisma.auditLog.create({
+      await tx.auditLog.create({
         data: {
           userId,
-          action: 'Pink Sheet Revised',
-          actionLabel: overVotingFlag ? 'Over-Voting Flagged' : 'Correction',
+          action: isRevision ? 'Pink Sheet Revised' : 'Pink Sheet Submitted',
+          actionLabel: overVotingFlag ? 'Over-Voting Flagged' : isRevision ? 'Correction' : 'Submitted',
           targetEntity: 'PinkSheet',
           targetId: `${station.name} (${station.code})`,
-          reason: effectiveRevisionReason,
-          beforeValue: JSON.stringify(previousVotesMap),
+          beforeValue: isRevision ? JSON.stringify(previousVotesMap) : null,
           afterValue: JSON.stringify(afterVotesMap),
+          reason: isRevision
+            ? effectiveRevisionReason
+            : `Submitted ${val.toLocaleString()} valid + ${rej.toLocaleString()} rejected = ${cast.toLocaleString()} in box (${spoiled.toLocaleString()} spoiled) / ${centerMaxVoters.toLocaleString()} max voters.`,
         },
       });
 
-      return NextResponse.json({
-        ...updatedPinkSheet,
-        isRevised: true,
-        overVoting: overVotingFlag,
-        message: overVotingFlag
-          ? 'Revision saved, but total votes exceed max voters in album — sheet flagged for over-voting.'
-          : 'Pink sheet revised and audit diff recorded.',
-      });
-    }
-
-    // New Pink Sheet Submission (direct entry — no photo or supervisor approval required)
-    const newPinkSheet = await prisma.pinkSheet.create({
-      data: {
-        eventId: targetEventId,
-        pollingStationId: station.id,
-        submittedById: userId,
-        totalVotesCast: cast,
-        rejectedVotes: rej,
-        spoiledVotes: spoiled,
-        validVotes: val,
-        overVotingFlag,
-        imageUrls: incomingImages,
-        submissionMethod: submissionMethod || 'APP',
-        status: overVotingFlag ? 'REJECTED' : 'VERIFIED',
-      },
-    });
-
-    if (voteRowsToInsert.length > 0) {
-      await prisma.voteResult.createMany({
-        data: voteRowsToInsert.map((r) => ({
-          pinkSheetId: newPinkSheet.id,
-          candidateId: r.candidateId,
-          votesCount: r.votesCount,
-        })),
-      });
-    }
-
-    // Auto-log Critical Incident if total votes cast exceeds max voters in album
-    if (overVotingFlag) {
-      await prisma.incident.create({
-        data: {
-          pollingStationId: station.id,
-          pinkSheetId: newPinkSheet.id,
-          reportedById: userId,
-          issue: `Over-voting: ${cast.toLocaleString()} votes cast exceeds album max (${centerMaxVoters.toLocaleString()}) at ${station.name} (${station.code})`,
-          severity: 'CRITICAL',
-          status: 'PENDING',
-          notes: `Automated integrity check flagged over-voting (+${(cast - centerMaxVoters).toLocaleString()} over album limit).`,
-        },
-      });
-    }
-
-    // Record submission in Audit Trail
-    await prisma.auditLog.create({
-      data: {
-        userId,
-        action: 'Pink Sheet Submitted',
-        actionLabel: overVotingFlag ? 'Over-Voting Flagged' : 'Submitted',
-        targetEntity: 'PinkSheet',
-        targetId: `${station.name} (${station.code})`,
-        afterValue: JSON.stringify({
-          ...normalizedVotesByCode,
-          REJECTED: rej,
-          SPOILED: spoiled,
-        }),
-        reason: `Submitted ${val.toLocaleString()} valid + ${rej.toLocaleString()} rejected = ${cast.toLocaleString()} in box (${spoiled.toLocaleString()} spoiled) / ${centerMaxVoters.toLocaleString()} max voters.`,
-      },
+      return { savedSheet, isRevision };
     });
 
     return NextResponse.json({
-      ...newPinkSheet,
+      ...txResult.savedSheet,
+      isRevised: txResult.isRevision,
       overVoting: overVotingFlag,
       message: overVotingFlag
         ? 'Pink sheet recorded and automatically flagged for over-voting.'
+        : txResult.isRevision
+        ? 'Pink sheet revised and audit diff recorded.'
         : 'Results recorded and verified immediately.',
     });
   } catch (error) {

@@ -30,7 +30,7 @@ import {
   CloudUpload,
 } from 'lucide-react';
 import { useEvent } from '../../../lib/EventContext';
-import { isSupervisorOrAbove, canApproveSubmission, ROLE_LABELS } from '../../../lib/rbac';
+import { isSupervisorOrAbove, isAdminOrAbove, canApproveSubmission, ROLE_LABELS } from '../../../lib/rbac';
 import CandidateAvatar from '../../../components/CandidateAvatar';
 import {
   FOCUS_CANDIDATE,
@@ -200,6 +200,8 @@ export default function PinkSheetsPage() {
   }, [selectedEvent?.candidates]);
 
   const isSupervisor = isSupervisorOrAbove(userProfile?.role);
+  const canImportCsv = isAdminOrAbove(userProfile?.role);
+  const isLockedToAssignedCenter = !isSupervisor && Boolean(userProfile?.assignedStationCode);
 
   const fetchAll = async (isManual = false) => {
     if (isManual) setRefreshing(true);
@@ -780,26 +782,32 @@ export default function PinkSheetsPage() {
         <div>
           <h1 className="text-xl font-extrabold text-slate-950 tracking-tight">Pink Sheets</h1>
           <p className="text-xs text-slate-500 mt-0.5 tabular-nums">
-            {totalCentres} voting centres · {candidates.length} candidates · {submittedCount} reported
+            {isLockedToAssignedCenter
+              ? `Designated Centre: ${userProfile?.assignedStationName || userProfile?.assignedStationCode} · ${candidates.length} candidates`
+              : `${totalCentres} voting centres · ${candidates.length} candidates · ${submittedCount} reported`}
           </p>
         </div>
 
         <div className="flex items-center gap-2 shrink-0">
-          <input
-            ref={csvFileInputRef}
-            type="file"
-            accept=".csv,text/csv"
-            onChange={handleCsvFileSelected}
-            className="hidden"
-          />
-          <button
-            type="button"
-            onClick={() => csvFileInputRef.current?.click()}
-            className="h-9 px-3 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 text-xs font-semibold rounded-xl inline-flex items-center gap-1.5 transition-colors cursor-pointer"
-          >
-            <Upload size={13} />
-            <span>Import CSV</span>
-          </button>
+          {canImportCsv && (
+            <>
+              <input
+                ref={csvFileInputRef}
+                type="file"
+                accept=".csv,text/csv"
+                onChange={handleCsvFileSelected}
+                className="hidden"
+              />
+              <button
+                type="button"
+                onClick={() => csvFileInputRef.current?.click()}
+                className="h-9 px-3 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 text-xs font-semibold rounded-xl inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+              >
+                <Upload size={13} />
+                <span>Import CSV</span>
+              </button>
+            </>
+          )}
           <button
             type="button"
             onClick={() => openSubmitModalForStation()}
@@ -1016,17 +1024,19 @@ export default function PinkSheetsPage() {
               )}
             </div>
 
-            <select
-              value={regionFilter}
-              onChange={(e) => setRegionFilter(e.target.value)}
-              className="h-8 px-2.5 rounded-lg border border-slate-200 bg-white text-xs font-medium text-slate-700 cursor-pointer"
-            >
-              {uniqueRegions.map((r) => (
-                <option key={r} value={r}>
-                  {r === 'All' ? 'All Regions' : r}
-                </option>
-              ))}
-            </select>
+            {!isLockedToAssignedCenter && (
+              <select
+                value={regionFilter}
+                onChange={(e) => setRegionFilter(e.target.value)}
+                className="h-8 px-2.5 rounded-lg border border-slate-200 bg-white text-xs font-medium text-slate-700 cursor-pointer"
+              >
+                {uniqueRegions.map((r) => (
+                  <option key={r} value={r}>
+                    {r === 'All' ? 'All Regions' : r}
+                  </option>
+                ))}
+              </select>
+            )}
 
             <select
               value={statusFilter}
@@ -1694,7 +1704,7 @@ export default function PinkSheetsPage() {
       {/* ===================================================================== */}
       {/* ADMIN CSV IMPORT PREVIEW MODAL                                        */}
       {/* ===================================================================== */}
-      {csvImportPreview && (
+      {canImportCsv && csvImportPreview && (
         <div
           className="fixed inset-0 z-50 flex items-end sm:items-center justify-center sm:p-4 bg-black/55 backdrop-blur-xs"
           onClick={() => !importingCsv && setCsvImportPreview(null)}
