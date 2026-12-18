@@ -28,11 +28,13 @@ import {
   Copy,
   Trash2,
   CloudUpload,
+  ScanLine,
 } from 'lucide-react';
 import { useEvent } from '../../../lib/EventContext';
 import { isSupervisorOrAbove, isAdminOrAbove, canApproveSubmission, ROLE_LABELS } from '../../../lib/rbac';
 import CandidateAvatar from '../../../components/CandidateAvatar';
 import PinkSheetOcrCompare from '../../../components/PinkSheetOcrCompare';
+import DocumentScannerModal from '../../../components/DocumentScannerModal';
 import {
   FOCUS_CANDIDATE,
   findFocusCandidate,
@@ -78,11 +80,22 @@ interface PinkSheetItem {
   submissionMethod: string;
   votes: Record<string, number>;
   isRevised?: boolean;
+  revisionCount?: number;
   revisionReason?: string | null;
   revisionDate?: string | null;
   beforeVotes?: Record<string, number> | null;
   afterVotes?: Record<string, number> | null;
-  auditHistory?: { id: string; user: string; action: string; actionLabel?: string | null; reason?: string | null; time: string }[];
+  auditHistory?: {
+    id: string;
+    user: string;
+    userRole?: string | null;
+    action: string;
+    actionLabel?: string | null;
+    reason?: string | null;
+    beforeVotes?: Record<string, number> | null;
+    afterVotes?: Record<string, number> | null;
+    time: string;
+  }[];
 }
 
 interface StationItem {
@@ -173,6 +186,7 @@ export default function PinkSheetsPage() {
   const [agentPassword, setAgentPassword] = useState('');
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string>('');
+  const [showScanner, setShowScanner] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [uploadingImage, setUploadingImage] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
@@ -689,6 +703,11 @@ export default function PinkSheetsPage() {
       return;
     }
 
+    if (isRevisionMode && !revisionReason.trim()) {
+      setErrorMsg('Please enter a reason explaining why you are editing this pink sheet.');
+      return;
+    }
+
     // If browser is offline right now, save directly to localStorage offline queue
     if (typeof navigator !== 'undefined' && !navigator.onLine) {
       queueCurrentEntryOffline(
@@ -1008,18 +1027,16 @@ export default function PinkSheetsPage() {
             <button
               type="button"
               onClick={() => setActiveView('centres')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all border-0 cursor-pointer ${
-                activeView === 'centres' ? 'bg-white text-slate-950 shadow-2xs' : 'bg-transparent text-slate-500 hover:text-slate-800'
-              }`}
+              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all border-0 cursor-pointer ${activeView === 'centres' ? 'bg-white text-slate-950 shadow-2xs' : 'bg-transparent text-slate-500 hover:text-slate-800'
+                }`}
             >
               All Centres ({totalCentres})
             </button>
             <button
               type="button"
               onClick={() => setActiveView('sheets')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all border-0 cursor-pointer ${
-                activeView === 'sheets' ? 'bg-white text-slate-950 shadow-2xs' : 'bg-transparent text-slate-500 hover:text-slate-800'
-              }`}
+              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all border-0 cursor-pointer ${activeView === 'sheets' ? 'bg-white text-slate-950 shadow-2xs' : 'bg-transparent text-slate-500 hover:text-slate-800'
+                }`}
             >
               Submitted ({submittedCount})
             </button>
@@ -1088,19 +1105,18 @@ export default function PinkSheetsPage() {
                 const dotColor = !sheet
                   ? 'bg-slate-300'
                   : sheet.overVoting || sheet.status === 'REJECTED'
-                  ? 'bg-red-500'
-                  : sheet.status === 'PENDING'
-                  ? 'bg-amber-400'
-                  : 'bg-emerald-500';
-                const isLockedForUser = sheet?.status === 'VERIFIED' && !isSupervisor;
+                    ? 'bg-red-500'
+                    : sheet.status === 'PENDING'
+                      ? 'bg-amber-400'
+                      : 'bg-emerald-500';
                 const rankBadgeClass =
                   fp?.focusRank === 1
                     ? 'bg-emerald-50 text-emerald-700'
                     : fp?.focusRank === 2
-                    ? 'bg-amber-50 text-amber-700'
-                    : fp?.focusRank === 3
-                    ? 'bg-blue-50 text-blue-700'
-                    : 'bg-slate-100 text-slate-600';
+                      ? 'bg-amber-50 text-amber-700'
+                      : fp?.focusRank === 3
+                        ? 'bg-blue-50 text-blue-700'
+                        : 'bg-slate-100 text-slate-600';
 
                 return (
                   <div
@@ -1121,6 +1137,17 @@ export default function PinkSheetsPage() {
                             <span className="px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 text-[10px] font-bold shrink-0">
                               Pending Approval
                             </span>
+                          )}
+                          {sheet?.isRevised && (
+                            <button
+                              type="button"
+                              onClick={() => openDossier(sheet, 'history')}
+                              title="View full revision audit trail"
+                              className="px-1.5 py-0.5 rounded bg-amber-100 hover:bg-amber-200/80 text-amber-900 text-[10px] font-bold shrink-0 inline-flex items-center gap-1 border-0 cursor-pointer transition-colors"
+                            >
+                              <History size={10} />
+                              Edited{(sheet.revisionCount ?? 0) > 1 ? ` (${sheet.revisionCount}×)` : ''}
+                            </button>
                           )}
                         </div>
                         <p className="text-[11px] text-slate-400 tabular-nums mt-0.5">
@@ -1154,23 +1181,31 @@ export default function PinkSheetsPage() {
                             <button
                               type="button"
                               onClick={() => openDossier(sheet, 'tally')}
-                              className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold border-0 cursor-pointer ${
-                                isSupervisor && sheet.status === 'PENDING'
-                                  ? 'bg-[#006B3F] hover:bg-[#005532] text-white'
-                                  : 'bg-slate-100 hover:bg-slate-200 text-slate-700'
-                              }`}
+                              className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold border-0 cursor-pointer ${isSupervisor && sheet.status === 'PENDING'
+                                ? 'bg-[#006B3F] hover:bg-[#005532] text-white'
+                                : 'bg-slate-100 hover:bg-slate-200 text-slate-700'
+                                }`}
                             >
                               {isSupervisor && sheet.status === 'PENDING' ? 'Review' : 'View'}
                             </button>
-                            {!isLockedForUser && (
+                            {isSupervisor && (sheet.auditHistory?.length ?? 0) > 0 && (
                               <button
                                 type="button"
-                                onClick={() => openSubmitModalForStation(st)}
-                                className="px-2.5 py-1.5 rounded-lg bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 text-xs font-semibold cursor-pointer"
+                                onClick={() => openDossier(sheet, 'history')}
+                                title="Inspect full change audit trail"
+                                className="px-2 py-1.5 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-200/80 text-xs font-semibold cursor-pointer inline-flex items-center gap-1"
                               >
-                                Edit
+                                <History size={12} />
+                                <span className="hidden sm:inline">Audit</span>
                               </button>
                             )}
+                            <button
+                              type="button"
+                              onClick={() => openSubmitModalForStation(st)}
+                              className="px-2.5 py-1.5 rounded-lg bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 text-xs font-semibold cursor-pointer"
+                            >
+                              Edit
+                            </button>
                           </div>
                         </>
                       ) : (
@@ -1201,10 +1236,10 @@ export default function PinkSheetsPage() {
                 fp.focusRank === 1
                   ? 'bg-emerald-50 text-emerald-700'
                   : fp.focusRank === 2
-                  ? 'bg-amber-50 text-amber-700'
-                  : fp.focusRank === 3
-                  ? 'bg-blue-50 text-blue-700'
-                  : 'bg-slate-100 text-slate-600';
+                    ? 'bg-amber-50 text-amber-700'
+                    : fp.focusRank === 3
+                      ? 'bg-blue-50 text-blue-700'
+                      : 'bg-slate-100 text-slate-600';
 
               return (
                 <div
@@ -1213,17 +1248,27 @@ export default function PinkSheetsPage() {
                 >
                   <div className="flex items-center gap-3 min-w-0">
                     <span
-                      className={`w-2 h-2 rounded-full shrink-0 ${
-                        ps.overVoting || ps.status === 'REJECTED' ? 'bg-red-500' : 'bg-emerald-500'
-                      }`}
+                      className={`w-2 h-2 rounded-full shrink-0 ${ps.overVoting || ps.status === 'REJECTED' ? 'bg-red-500' : 'bg-emerald-500'
+                        }`}
                     />
                     <div className="min-w-0">
-                      <div className="flex items-center gap-2">
+                      <div className="flex items-center gap-2 flex-wrap">
                         <p className="text-sm font-bold text-slate-900 truncate">{ps.stationName}</p>
                         {ps.overVoting && (
                           <span className="px-1.5 py-0.5 rounded bg-red-50 text-red-700 text-[10px] font-bold shrink-0">
                             Over-voting
                           </span>
+                        )}
+                        {ps.isRevised && (
+                          <button
+                            type="button"
+                            onClick={() => openDossier(ps, 'history')}
+                            title="View full revision audit trail"
+                            className="px-1.5 py-0.5 rounded bg-amber-100 hover:bg-amber-200/80 text-amber-900 text-[10px] font-bold shrink-0 inline-flex items-center gap-1 border-0 cursor-pointer transition-colors"
+                          >
+                            <History size={10} />
+                            Edited{(ps.revisionCount ?? 0) > 1 ? ` (${ps.revisionCount}×)` : ''}
+                          </button>
                         )}
                       </div>
                       <p className="text-[11px] text-slate-400 tabular-nums mt-0.5">
@@ -1252,6 +1297,17 @@ export default function PinkSheetsPage() {
                       >
                         View
                       </button>
+                      {isSupervisor && (ps.auditHistory?.length ?? 0) > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => openDossier(ps, 'history')}
+                          title="Inspect full change audit trail"
+                          className="px-2 py-1.5 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-200/80 text-xs font-semibold cursor-pointer inline-flex items-center gap-1"
+                        >
+                          <History size={12} />
+                          <span className="hidden sm:inline">Audit</span>
+                        </button>
+                      )}
                       {matchedStation && (
                         <button
                           type="button"
@@ -1316,11 +1372,10 @@ export default function PinkSheetsPage() {
 
             {/* Sticky Live Math Integrity Bar */}
             <div
-              className={`px-4 py-2.5 border-b shrink-0 transition-colors ${
-                isOverVoting
-                  ? 'bg-red-50 border-red-200'
-                  : 'bg-slate-50 border-slate-100'
-              }`}
+              className={`px-4 py-2.5 border-b shrink-0 transition-colors ${isOverVoting
+                ? 'bg-red-50 border-red-200'
+                : 'bg-slate-50 border-slate-100'
+                }`}
             >
               <div className="flex items-center justify-between gap-2 text-[11px] flex-wrap tabular-nums">
                 <div className="flex items-center gap-2.5 flex-wrap">
@@ -1455,9 +1510,8 @@ export default function PinkSheetsPage() {
                                 key={st.id}
                                 type="button"
                                 onClick={() => loadStationIntoModal(st)}
-                                className={`w-full text-left px-2 py-1.5 rounded-lg flex items-center justify-between gap-2 border-0 cursor-pointer ${
-                                  isPicked ? 'bg-emerald-50 text-emerald-900' : 'bg-transparent hover:bg-slate-50 text-slate-700'
-                                }`}
+                                className={`w-full text-left px-2 py-1.5 rounded-lg flex items-center justify-between gap-2 border-0 cursor-pointer ${isPicked ? 'bg-emerald-50 text-emerald-900' : 'bg-transparent hover:bg-slate-50 text-slate-700'
+                                  }`}
                               >
                                 <div className="min-w-0">
                                   <p className="text-[11px] font-bold truncate">
@@ -1528,11 +1582,10 @@ export default function PinkSheetsPage() {
                     <button
                       type="button"
                       onClick={() => setOnlyEnteredCandidates((p) => !p)}
-                      className={`px-2 py-1 text-[10px] font-bold rounded-md border cursor-pointer transition-colors shrink-0 ${
-                        onlyEnteredCandidates
-                          ? 'bg-[#7a1f3d] text-white border-[#7a1f3d]'
-                          : 'bg-white text-[#7a1f3d] border-[#cfa8b5] hover:bg-[#f7e7ec]'
-                      }`}
+                      className={`px-2 py-1 text-[10px] font-bold rounded-md border cursor-pointer transition-colors shrink-0 ${onlyEnteredCandidates
+                        ? 'bg-[#7a1f3d] text-white border-[#7a1f3d]'
+                        : 'bg-white text-[#7a1f3d] border-[#cfa8b5] hover:bg-[#f7e7ec]'
+                        }`}
                     >
                       {onlyEnteredCandidates ? 'Scored Only' : 'All 32'}
                     </button>
@@ -1568,8 +1621,8 @@ export default function PinkSheetsPage() {
                               isFocus
                                 ? 'bg-[#fdf2f5]'
                                 : val > 0
-                                ? 'bg-emerald-50/30'
-                                : 'bg-white hover:bg-slate-50/60'
+                                  ? 'bg-emerald-50/30'
+                                  : 'bg-white hover:bg-slate-50/60'
                             }
                           >
                             <td className="py-1.5 px-1 sm:px-2.5 border-b border-r border-[#cfa8b5] text-center font-bold text-[11px] sm:text-xs text-slate-800 tabular-nums">
@@ -1579,9 +1632,8 @@ export default function PinkSheetsPage() {
                               <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
                                 <CandidateAvatar candidate={c} size="xs" />
                                 <span
-                                  className={`text-[10.5px] sm:text-xs uppercase tracking-tight leading-snug break-words min-w-0 ${
-                                    isFocus ? 'font-black text-[#7a1f3d]' : 'font-semibold text-slate-900'
-                                  }`}
+                                  className={`text-[10.5px] sm:text-xs uppercase tracking-tight leading-snug break-words min-w-0 ${isFocus ? 'font-black text-[#7a1f3d]' : 'font-semibold text-slate-900'
+                                    }`}
                                 >
                                   {c.name}
                                 </span>
@@ -1598,11 +1650,10 @@ export default function PinkSheetsPage() {
                                   setCandidateVotes((prev) => ({ ...prev, [c.code]: num }));
                                 }}
                                 placeholder="0"
-                                className={`w-full h-8 px-1.5 sm:px-2.5 rounded border text-right text-xs sm:text-sm font-extrabold text-slate-950 tabular-nums focus:outline-none focus:ring-2 ${
-                                  isFocus
-                                    ? 'bg-white border-[#b8768c] focus:ring-[#7a1f3d]/25'
-                                    : 'bg-white border-slate-200 focus:border-[#7a1f3d] focus:ring-[#7a1f3d]/15'
-                                }`}
+                                className={`w-full h-8 px-1.5 sm:px-2.5 rounded border text-right text-xs sm:text-sm font-extrabold text-slate-950 tabular-nums focus:outline-none focus:ring-2 ${isFocus
+                                  ? 'bg-white border-[#b8768c] focus:ring-[#7a1f3d]/25'
+                                  : 'bg-white border-slate-200 focus:border-[#7a1f3d] focus:ring-[#7a1f3d]/15'
+                                  }`}
                               />
                             </td>
                           </tr>
@@ -1647,9 +1698,8 @@ export default function PinkSheetsPage() {
                             TOTAL VOTES IN THE BOX <span className="font-normal text-slate-500">(valid + rejected)</span>
                           </td>
                           <td
-                            className={`py-2 px-2 sm:px-3 border-b border-[#b8929f] text-right font-black text-xs sm:text-sm tabular-nums w-20 sm:w-32 ${
-                              isOverVoting ? 'text-red-700' : 'text-slate-950'
-                            }`}
+                            className={`py-2 px-2 sm:px-3 border-b border-[#b8929f] text-right font-black text-xs sm:text-sm tabular-nums w-20 sm:w-32 ${isOverVoting ? 'text-red-700' : 'text-slate-950'
+                              }`}
                           >
                             {calculatedTotalCast.toLocaleString()}
                           </td>
@@ -1676,62 +1726,104 @@ export default function PinkSheetsPage() {
                 </div>
               </div>
 
-              {/* 3. Signed Pink Sheet Photo Upload (for Admin OCR & Visual Verification) */}
+              {/* 3. Signed Pink Sheet Document Scan / Photo Upload (for Admin OCR & Visual Verification) */}
               <div className="space-y-1.5">
                 <label className="block text-[10px] font-extrabold text-slate-500 uppercase tracking-wider">
-                  3. Signed Pink Sheet Photo (For Admin OCR Verification)
+                  3. Signed Pink Sheet Scan (For Admin OCR Verification)
                 </label>
 
                 {previewUrl ? (
                   <div className="rounded-xl border border-emerald-200 bg-emerald-50/30 p-2.5 flex items-center gap-3">
                     <img
                       src={previewUrl}
-                      alt="Pink sheet preview"
-                      className="w-16 h-16 object-cover rounded-lg border border-slate-200 shrink-0"
+                      alt="Pink sheet scan preview"
+                      className="w-16 h-20 object-cover rounded-lg border border-slate-200 shrink-0 bg-white"
                     />
                     <div className="min-w-0 flex-1">
                       <p className="text-xs font-bold text-slate-800 truncate">{selectedFile?.name}</p>
                       <p className="text-[10px] text-emerald-700 font-semibold mt-0.5">
-                        Ready to upload with submission
+                        Scanned document ready to upload
                       </p>
-                      <button
-                        type="button"
-                        onClick={clearSelectedFile}
-                        className="mt-1 text-[10px] font-bold text-red-600 hover:underline border-0 bg-transparent p-0 cursor-pointer"
-                      >
-                        Remove photo
-                      </button>
+                      <div className="mt-1.5 flex items-center gap-3">
+                        <button
+                          type="button"
+                          onClick={() => setShowScanner(true)}
+                          className="text-[10px] font-bold text-emerald-700 hover:underline border-0 bg-transparent p-0 cursor-pointer inline-flex items-center gap-1"
+                        >
+                          <ScanLine size={11} />
+                          Rescan
+                        </button>
+                        <button
+                          type="button"
+                          onClick={clearSelectedFile}
+                          className="text-[10px] font-bold text-red-600 hover:underline border-0 bg-transparent p-0 cursor-pointer"
+                        >
+                          Remove
+                        </button>
+                      </div>
                     </div>
                   </div>
                 ) : (
-                  <label className="flex items-center justify-center gap-2 p-3 border border-dashed border-slate-300 hover:border-emerald-600 bg-slate-50/70 hover:bg-emerald-50/30 rounded-xl cursor-pointer transition-colors">
-                    <Camera size={15} className="text-slate-500" />
-                    <span className="text-xs font-semibold text-slate-600">
-                      Tap to snap or upload signed pink sheet photo
-                    </span>
-                    <input
-                      type="file"
-                      accept="image/*"
-                      capture="environment"
-                      onChange={handleFileChange}
-                      className="hidden"
-                    />
-                  </label>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setShowScanner(true)}
+                      className="flex items-center justify-center gap-2 p-3 border border-emerald-600 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl cursor-pointer transition-colors shadow-xs"
+                    >
+                      <ScanLine size={16} />
+                      <span className="text-xs font-bold">Scan Document (Camera)</span>
+                    </button>
+
+                    <label className="flex items-center justify-center gap-2 p-3 border border-dashed border-slate-300 hover:border-emerald-600 bg-slate-50/70 hover:bg-emerald-50/30 rounded-xl cursor-pointer transition-colors">
+                      <Camera size={15} className="text-slate-500" />
+                      <span className="text-xs font-semibold text-slate-600">
+                        Upload Existing Photo
+                      </span>
+                      <input
+                        type="file"
+                        accept="image/*"
+                        onChange={handleFileChange}
+                        className="hidden"
+                      />
+                    </label>
+                  </div>
                 )}
               </div>
 
-              {/* Optional Revision Note (if revising) */}
+              {/* Required Revision Reason (when editing an existing pink sheet) */}
               {isRevisionMode && (
-                <div className="space-y-1">
-                  <label className="block text-[10px] font-extrabold text-slate-500 uppercase tracking-wider">
-                    Revision Note (Optional)
-                  </label>
+                <div className="space-y-1.5 p-3 rounded-xl bg-amber-50/70 border border-amber-200/90">
+                  <div className="flex items-center justify-between gap-2">
+                    <label className="block text-[10px] font-extrabold text-amber-900 uppercase tracking-wider">
+                      Reason for Change <span className="text-red-600">*</span>
+                    </label>
+                    <span className="text-[10px] font-semibold text-amber-700">
+                      Logged in Admin Audit Trail
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {['Recount at centre', 'Typo correction', 'Updated after presiding officer sign-off', 'Added missing votes'].map((preset) => (
+                      <button
+                        key={preset}
+                        type="button"
+                        onClick={() => setRevisionReason(preset)}
+                        className={`px-2 py-0.5 rounded-full text-[10px] font-semibold border cursor-pointer transition-colors ${
+                          revisionReason === preset
+                            ? 'bg-amber-600 text-white border-amber-600'
+                            : 'bg-white text-amber-900 border-amber-200 hover:bg-amber-100/70'
+                        }`}
+                      >
+                        {preset}
+                      </button>
+                    ))}
+                  </div>
                   <textarea
                     rows={2}
+                    required
                     value={revisionReason}
                     onChange={(e) => setRevisionReason(e.target.value)}
-                    placeholder="Optional note for audit trail (e.g., Recount verified)"
-                    className="w-full p-2 bg-slate-50/70 border border-slate-200 rounded-xl text-xs text-slate-800 focus:outline-none focus:ring-1 focus:ring-emerald-600/40"
+                    placeholder="Explain clearly why the vote figures changed (required for Admin audit)"
+                    className="w-full p-2 bg-white border border-amber-300/90 rounded-xl text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-amber-500/30"
                   />
                 </div>
               )}
@@ -2096,9 +2188,8 @@ export default function PinkSheetsPage() {
                     <button
                       type="button"
                       onClick={() => setDossierTab('tally')}
-                      className={`px-2 py-1 text-[10px] font-bold rounded-md border-0 cursor-pointer ${
-                        dossierTab === 'tally' ? 'bg-white text-slate-900 shadow-2xs' : 'bg-transparent text-slate-500'
-                      }`}
+                      className={`px-2 py-1 text-[10px] font-bold rounded-md border-0 cursor-pointer ${dossierTab === 'tally' ? 'bg-white text-slate-900 shadow-2xs' : 'bg-transparent text-slate-500'
+                        }`}
                     >
                       Vote Tally
                     </button>
@@ -2106,9 +2197,8 @@ export default function PinkSheetsPage() {
                       <button
                         type="button"
                         onClick={() => setDossierTab('diff')}
-                        className={`px-2 py-1 text-[10px] font-bold rounded-md border-0 cursor-pointer ${
-                          dossierTab === 'diff' ? 'bg-white text-amber-800 shadow-2xs' : 'bg-transparent text-slate-500'
-                        }`}
+                        className={`px-2 py-1 text-[10px] font-bold rounded-md border-0 cursor-pointer ${dossierTab === 'diff' ? 'bg-white text-amber-800 shadow-2xs' : 'bg-transparent text-slate-500'
+                          }`}
                       >
                         Revision Diff
                       </button>
@@ -2116,9 +2206,8 @@ export default function PinkSheetsPage() {
                     <button
                       type="button"
                       onClick={() => setDossierTab('history')}
-                      className={`px-2 py-1 text-[10px] font-bold rounded-md border-0 cursor-pointer ${
-                        dossierTab === 'history' ? 'bg-white text-slate-900 shadow-2xs' : 'bg-transparent text-slate-500'
-                      }`}
+                      className={`px-2 py-1 text-[10px] font-bold rounded-md border-0 cursor-pointer ${dossierTab === 'history' ? 'bg-white text-slate-900 shadow-2xs' : 'bg-transparent text-slate-500'
+                        }`}
                     >
                       Audit ({selectedSheet.auditHistory?.length || 0})
                     </button>
@@ -2162,15 +2251,13 @@ export default function PinkSheetsPage() {
                         return (
                           <div
                             key={r.id}
-                            className={`px-3 py-1.5 flex items-center justify-between gap-2 text-[11px] ${
-                              isFocus ? 'bg-amber-50/90' : ''
-                            }`}
+                            className={`px-3 py-1.5 flex items-center justify-between gap-2 text-[11px] ${isFocus ? 'bg-amber-50/90' : ''
+                              }`}
                           >
                             <div className="flex items-center gap-2 min-w-0">
                               <span
-                                className={`font-mono text-[9px] font-bold w-5 shrink-0 text-center rounded ${
-                                  isFocus ? 'bg-amber-400 text-slate-950 font-black' : 'text-slate-400'
-                                }`}
+                                className={`font-mono text-[9px] font-bold w-5 shrink-0 text-center rounded ${isFocus ? 'bg-amber-400 text-slate-950 font-black' : 'text-slate-400'
+                                  }`}
                               >
                                 {String(r.pos).padStart(2, '0')}
                               </span>
@@ -2194,54 +2281,175 @@ export default function PinkSheetsPage() {
                   <div className="space-y-2">
                     {selectedSheet.revisionReason && (
                       <div className="p-2.5 bg-amber-50 border border-amber-200 rounded-xl text-[11px] text-amber-950">
-                        <span className="font-extrabold block text-[10px] text-amber-800 uppercase">Revision Reason</span>
+                        <span className="font-extrabold block text-[10px] text-amber-800 uppercase">
+                          Latest Revision Reason
+                        </span>
                         &quot;{selectedSheet.revisionReason}&quot;
                       </div>
                     )}
-                    <div className="border border-slate-200/80 rounded-xl overflow-hidden divide-y divide-slate-100 max-h-52 overflow-y-auto text-[11px]">
-                      {candidates
-                        .map((c: any) => {
+                    {(() => {
+                      const candDiffs = candidates
+                        .map((c: any, idx: number) => {
                           const prev = selectedSheet.beforeVotes?.[c.code] ?? 0;
-                          const curr = selectedSheet.votes?.[c.code] ?? 0;
-                          return { ...c, prev, curr, diff: curr - prev };
+                          const curr = selectedSheet.afterVotes?.[c.code] ?? selectedSheet.votes?.[c.code] ?? 0;
+                          return {
+                            key: c.id,
+                            label: `#${String(c.ballotPosition ?? idx + 1).padStart(2, '0')} ${c.name}`,
+                            prev,
+                            curr,
+                            diff: curr - prev,
+                            isFocus: isFocusCandidate(c),
+                          };
                         })
-                        .filter((r) => r.diff !== 0)
-                        .map((r) => (
-                          <div key={r.id} className="px-3 py-1.5 flex items-center justify-between gap-2">
-                            <span className="font-bold text-slate-800 truncate">{r.name}</span>
-                            <div className="flex items-center gap-2 shrink-0 tabular-nums font-mono text-[10px]">
-                              <span className="text-slate-400">{r.prev}</span>
-                              <span className="text-slate-300">&rarr;</span>
-                              <span className="font-extrabold text-slate-900">{r.curr}</span>
-                              <span
-                                className={`px-1.5 py-0.5 rounded font-bold ${
-                                  r.diff > 0 ? 'bg-emerald-50 text-emerald-700' : 'bg-red-50 text-red-700'
-                                }`}
-                              >
-                                {r.diff > 0 ? `+${r.diff}` : r.diff}
-                              </span>
-                            </div>
+                        .filter((r) => r.diff !== 0);
+
+                      const extraDiffs: { key: string; label: string; prev: number; curr: number; diff: number; isFocus?: boolean }[] = [];
+                      if (selectedSheet.beforeVotes && selectedSheet.afterVotes) {
+                        const prevRej = selectedSheet.beforeVotes.REJECTED ?? 0;
+                        const currRej = selectedSheet.afterVotes.REJECTED ?? selectedSheet.rejected ?? 0;
+                        if (currRej !== prevRej) {
+                          extraDiffs.push({ key: 'REJECTED', label: 'Rejected Ballots (Section D)', prev: prevRej, curr: currRej, diff: currRej - prevRej });
+                        }
+                        const prevSp = selectedSheet.beforeVotes.SPOILED ?? 0;
+                        const currSp = selectedSheet.afterVotes.SPOILED ?? selectedSheet.spoiled ?? 0;
+                        if (currSp !== prevSp) {
+                          extraDiffs.push({ key: 'SPOILED', label: 'Spoiled Ballots (Section C)', prev: prevSp, curr: currSp, diff: currSp - prevSp });
+                        }
+                      }
+
+                      const allDiffs = [...candDiffs, ...extraDiffs];
+
+                      if (allDiffs.length === 0) {
+                        return (
+                          <div className="py-5 text-center text-[11px] text-slate-400 border border-slate-200/80 rounded-xl">
+                            No vote figures changed on the latest edit (photo or note updated).
                           </div>
-                        ))}
-                    </div>
+                        );
+                      }
+
+                      return (
+                        <div className="border border-slate-200/80 rounded-xl overflow-hidden divide-y divide-slate-100 max-h-60 overflow-y-auto text-[11px]">
+                          {allDiffs.map((r) => (
+                            <div
+                              key={r.key}
+                              className={`px-3 py-1.5 flex items-center justify-between gap-2 ${r.isFocus ? 'bg-amber-50/80' : 'bg-white'}`}
+                            >
+                              <span className={`truncate ${r.isFocus ? 'font-black text-slate-950' : 'font-bold text-slate-800'}`}>
+                                {r.label}
+                              </span>
+                              <div className="flex items-center gap-2 shrink-0 tabular-nums font-mono text-[10px]">
+                                <span className="text-slate-400">{r.prev.toLocaleString()}</span>
+                                <span className="text-slate-300">&rarr;</span>
+                                <span className="font-extrabold text-slate-900">{r.curr.toLocaleString()}</span>
+                                <span
+                                  className={`px-1.5 py-0.5 rounded font-bold ${
+                                    r.diff > 0 ? 'bg-emerald-50 text-emerald-700' : 'bg-red-50 text-red-700'
+                                  }`}
+                                >
+                                  {r.diff > 0 ? `+${r.diff}` : r.diff}
+                                </span>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      );
+                    })()}
                   </div>
                 )}
 
                 {dossierTab === 'history' && (
-                  <div className="border border-slate-200/80 rounded-xl overflow-hidden divide-y divide-slate-100 max-h-56 overflow-y-auto">
+                  <div className="border border-slate-200/80 rounded-xl overflow-hidden divide-y divide-slate-100 max-h-72 overflow-y-auto bg-white">
                     {selectedSheet.auditHistory && selectedSheet.auditHistory.length > 0 ? (
-                      selectedSheet.auditHistory.map((h) => (
-                        <div key={h.id} className="px-3 py-2 text-[11px] space-y-0.5">
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="font-bold text-slate-800">{h.action}</span>
-                            <span className="text-[9px] font-mono text-slate-400 shrink-0">{h.time}</span>
+                      selectedSheet.auditHistory.map((h) => {
+                        const rowDiffs: { key: string; label: string; prev: number; curr: number; diff: number; isFocus?: boolean }[] = [];
+                        if (h.beforeVotes && h.afterVotes) {
+                          candidates.forEach((c: any, idx: number) => {
+                            const prev = h.beforeVotes?.[c.code] ?? 0;
+                            const curr = h.afterVotes?.[c.code] ?? 0;
+                            if (curr !== prev) {
+                              rowDiffs.push({
+                                key: c.id,
+                                label: `#${String(c.ballotPosition ?? idx + 1).padStart(2, '0')} ${c.shortName || c.name}`,
+                                prev,
+                                curr,
+                                diff: curr - prev,
+                                isFocus: isFocusCandidate(c),
+                              });
+                            }
+                          });
+                          const prevRej = h.beforeVotes.REJECTED ?? 0;
+                          const currRej = h.afterVotes.REJECTED ?? 0;
+                          if (currRej !== prevRej) {
+                            rowDiffs.push({ key: 'REJECTED', label: 'Rejected', prev: prevRej, curr: currRej, diff: currRej - prevRej });
+                          }
+                          const prevSp = h.beforeVotes.SPOILED ?? 0;
+                          const currSp = h.afterVotes.SPOILED ?? 0;
+                          if (currSp !== prevSp) {
+                            rowDiffs.push({ key: 'SPOILED', label: 'Spoiled', prev: prevSp, curr: currSp, diff: currSp - prevSp });
+                          }
+                        }
+
+                        const isRevEntry = h.action === 'Pink Sheet Revised';
+
+                        return (
+                          <div key={h.id} className="px-3 py-2.5 text-[11px] space-y-1.5">
+                            <div className="flex items-center justify-between gap-2">
+                              <div className="flex items-center gap-1.5 min-w-0">
+                                <span
+                                  className={`px-1.5 py-0.5 rounded text-[9px] font-extrabold uppercase shrink-0 ${
+                                    isRevEntry
+                                      ? 'bg-amber-100 text-amber-800'
+                                      : h.action.includes('Verified')
+                                      ? 'bg-emerald-100 text-emerald-800'
+                                      : h.action.includes('Rejected')
+                                      ? 'bg-red-100 text-red-700'
+                                      : 'bg-slate-100 text-slate-700'
+                                  }`}
+                                >
+                                  {h.actionLabel || h.action}
+                                </span>
+                                <span className="font-bold text-slate-800 truncate">{h.user}</span>
+                              </div>
+                              <span className="text-[9px] font-mono text-slate-400 shrink-0">{h.time}</span>
+                            </div>
+
+                            {h.reason && (
+                              <p
+                                className={`text-[10px] leading-snug rounded-lg px-2 py-1 ${
+                                  isRevEntry
+                                    ? 'bg-amber-50/90 border border-amber-200/80 text-amber-950 font-medium'
+                                    : 'text-slate-500 px-0 py-0'
+                                }`}
+                              >
+                                {isRevEntry ? `Reason: "${h.reason}"` : h.reason}
+                              </p>
+                            )}
+
+                            {rowDiffs.length > 0 && (
+                              <div className="flex flex-wrap gap-1 pt-0.5">
+                                {rowDiffs.map((d) => (
+                                  <span
+                                    key={d.key}
+                                    className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md border text-[10px] font-mono tabular-nums ${
+                                      d.isFocus
+                                        ? 'bg-amber-50 border-amber-300 text-slate-950 font-bold'
+                                        : 'bg-slate-50 border-slate-200 text-slate-700'
+                                    }`}
+                                  >
+                                    <span className="font-sans font-semibold">{d.label}:</span>
+                                    <span className="text-slate-400">{d.prev}</span>
+                                    <span>&rarr;</span>
+                                    <span className="font-extrabold">{d.curr}</span>
+                                    <span className={d.diff > 0 ? 'text-emerald-700 font-bold' : 'text-red-600 font-bold'}>
+                                      ({d.diff > 0 ? `+${d.diff}` : d.diff})
+                                    </span>
+                                  </span>
+                                ))}
+                              </div>
+                            )}
                           </div>
-                          <p className="text-[10px] text-slate-500">
-                            By <strong>{h.user}</strong>
-                            {h.reason ? ` — ${h.reason}` : ''}
-                          </p>
-                        </div>
-                      ))
+                        );
+                      })
                     ) : (
                       <div className="py-6 text-center text-[11px] text-slate-400">No audit entries yet.</div>
                     )}
@@ -2295,7 +2503,7 @@ export default function PinkSheetsPage() {
                                 onClick={() => handleSupervisorDecision(selectedSheet.id, 'VERIFIED')}
                                 className="flex-[1.5] py-1.5 bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-[11px] rounded-lg border-0 cursor-pointer flex items-center justify-center gap-1 disabled:opacity-40"
                               >
-                                <CheckCircle2 size={12} /> Verify &amp; Lock
+                                <CheckCircle2 size={12} /> Verify &amp; Approve
                               </button>
                             )}
                           </div>
@@ -2323,6 +2531,17 @@ export default function PinkSheetsPage() {
           </div>
         </div>
       )}
+
+      {/* WhatsApp-style Document Scanner Modal */}
+      <DocumentScannerModal
+        open={showScanner}
+        onClose={() => setShowScanner(false)}
+        onCapture={(file, url) => {
+          if (previewUrl) URL.revokeObjectURL(previewUrl);
+          setSelectedFile(file);
+          setPreviewUrl(url);
+        }}
+      />
     </div>
   );
 }

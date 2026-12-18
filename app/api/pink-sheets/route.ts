@@ -82,25 +82,20 @@ export async function GET(request: Request) {
         (l) => l.targetId.includes(stationCode) || (stationName && l.targetId.includes(stationName))
       );
 
-      const latestRevisionLog = stationLogs.find((l) => l.action === 'Pink Sheet Revised');
+      const revisionLogs = stationLogs.filter((l) => l.action === 'Pink Sheet Revised');
+      const latestRevisionLog = revisionLogs[0];
 
-      let beforeVotes: Record<string, number> | null = null;
-      let afterVotes: Record<string, number> | null = null;
+      const parseVotesJson = (raw?: string | null): Record<string, number> | null => {
+        if (!raw) return null;
+        try {
+          return JSON.parse(raw);
+        } catch {
+          return null;
+        }
+      };
 
-      if (latestRevisionLog?.beforeValue) {
-        try {
-          beforeVotes = JSON.parse(latestRevisionLog.beforeValue);
-        } catch {
-          // ignore malformed JSON
-        }
-      }
-      if (latestRevisionLog?.afterValue) {
-        try {
-          afterVotes = JSON.parse(latestRevisionLog.afterValue);
-        } catch {
-          // ignore malformed JSON
-        }
-      }
+      const beforeVotes = parseVotesJson(latestRevisionLog?.beforeValue);
+      const afterVotes = parseVotesJson(latestRevisionLog?.afterValue);
 
       return {
         id: ps.id,
@@ -125,7 +120,8 @@ export async function GET(request: Request) {
         images: ps.imageUrls || [],
         submissionMethod: ps.submissionMethod,
         votes: votesBreakdown,
-        isRevised: !!latestRevisionLog,
+        isRevised: revisionLogs.length > 0,
+        revisionCount: revisionLogs.length,
         revisionReason: latestRevisionLog?.reason || null,
         revisionDate: latestRevisionLog ? latestRevisionLog.createdAt.toISOString().replace('T', ' ').slice(0, 16) : null,
         beforeVotes,
@@ -133,9 +129,12 @@ export async function GET(request: Request) {
         auditHistory: stationLogs.map((l) => ({
           id: l.id,
           user: l.user?.name || 'System Supervisor',
+          userRole: l.user?.role || null,
           action: l.action,
           actionLabel: l.actionLabel,
           reason: l.reason,
+          beforeVotes: parseVotesJson(l.beforeValue),
+          afterVotes: parseVotesJson(l.afterValue),
           time: l.createdAt.toISOString().replace('T', ' ').slice(0, 16),
         })),
       };
@@ -347,8 +346,9 @@ export async function POST(request: Request) {
           });
 
           const isRevision = Boolean(existingPinkSheet);
-          if (existingPinkSheet?.status === 'VERIFIED' && isFieldRole) {
-            throw new Error('LOCKED_VERIFIED');
+          // Agents can always edit when a change happens, as long as they provide a reason
+          if (isRevision && isFieldRole && (!revisionReason || !String(revisionReason).trim())) {
+            throw new Error('REVISION_REASON_REQUIRED');
           }
 
           const mergedImages = existingPinkSheet
@@ -476,16 +476,16 @@ export async function POST(request: Request) {
       message: overVotingFlag
         ? 'Pink sheet recorded and sent to the system with an over-voting variance flag.'
         : txResult.isRevision
-        ? 'Pink sheet revised and audit diff recorded.'
-        : txResult.savedSheet.status === 'PENDING'
-        ? 'Pink sheet submitted and queued for Admin approval.'
-        : 'Results recorded and verified immediately.',
+          ? 'Pink sheet revised and audit diff recorded.'
+          : txResult.savedSheet.status === 'PENDING'
+            ? 'Pink sheet submitted and queued for Admin approval.'
+            : 'Results recorded and verified immediately.',
     });
   } catch (error) {
-    if (error instanceof Error && error.message === 'LOCKED_VERIFIED') {
+    if (error instanceof Error && error.message === 'REVISION_REASON_REQUIRED') {
       return NextResponse.json(
-        { error: 'This pink sheet has already been approved and locked by an Admin. Contact an Admin to amend it.' },
-        { status: 403 }
+        { error: 'Please provide a reason explaining why you are editing this pink sheet.' },
+        { status: 400 }
       );
     }
     console.error('Error creating/updating pink sheet:', error);
