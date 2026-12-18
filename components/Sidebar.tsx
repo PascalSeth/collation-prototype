@@ -22,7 +22,7 @@ import {
   MapPin,
   Sliders,
 } from 'lucide-react';
-import { ROLE_LABELS, canAccessSetup, isSuperAdmin, canAccessVerification, canAccessAuditTrail, canAccessAgents } from '../lib/rbac';
+import { ROLE_LABELS, canAccessSetup, isSuperAdmin, canAccessVerification, canAccessAuditTrail, canAccessAgents, isAgentOrObserver } from '../lib/rbac';
 import { FOCUS_CANDIDATE, getFocusCandidatePhotoUrl } from '../lib/focusCandidate';
 import { useEvent } from '../lib/EventContext';
 
@@ -98,6 +98,7 @@ function Sidebar({ isCollapsed, setIsCollapsed, isMobileOpen, onCloseMobile }: S
   const menuItems = [
     { href: '/', label: 'Overview', icon: LayoutDashboard },
     { href: '/pink-sheets', label: 'Pink Sheets', icon: FileText },
+    { href: '/verification', label: 'Verification', icon: ShieldCheck },
     { href: '/regions', label: 'Regional Map', icon: Globe },
     { href: '/agents', label: 'Agents', icon: Users },
     {
@@ -135,6 +136,7 @@ function Sidebar({ isCollapsed, setIsCollapsed, isMobileOpen, onCloseMobile }: S
 
   const hasSetupAccess = canAccessSetup(profile?.role);
   const isSuper = isSuperAdmin(profile?.role);
+  const isFieldAgent = isAgentOrObserver(profile?.role);
 
   // Renders sidebar content — collapsed=true gives icon-only desktop view
   // Mobile always passes collapsed=false for full labels
@@ -152,7 +154,7 @@ function Sidebar({ isCollapsed, setIsCollapsed, isMobileOpen, onCloseMobile }: S
       <div className={`h-16 flex items-center border-b border-green-800/40 bg-green-950/35 transition-all duration-300 ${
         collapsed ? 'justify-center px-2' : 'justify-between px-4'
       }`}>
-        <Link href="/" onClick={isMobile ? onCloseMobile : undefined} className="flex items-center gap-2.5 overflow-hidden shrink-0 no-underline">
+        <Link href={isFieldAgent ? '/pink-sheets' : '/'} onClick={isMobile ? onCloseMobile : undefined} className="flex items-center gap-2.5 overflow-hidden shrink-0 no-underline">
           <div className="relative shrink-0">
             <div className="w-9 h-9 rounded-xl bg-slate-900 shadow flex items-center justify-center overflow-hidden border border-amber-400/70">
               <img
@@ -199,6 +201,9 @@ function Sidebar({ isCollapsed, setIsCollapsed, isMobileOpen, onCloseMobile }: S
 
         {menuItems
           .filter(item => {
+            if (isFieldAgent) {
+              return item.href === '/pink-sheets' || item.href === '/incidents';
+            }
             if (item.href === '/verification') return canAccessVerification(profile?.role);
             if (item.href === '/audit') return canAccessAuditTrail(profile?.role);
             if (item.href === '/agents') return canAccessAgents(profile?.role);

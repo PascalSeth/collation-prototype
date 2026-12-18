@@ -17,16 +17,30 @@ export async function proxy(request: NextRequest) {
     return NextResponse.redirect(url);
   }
 
-  // If logged in and on login page, redirect to homepage
+  const role = decoded && typeof decoded.role === 'string' ? decoded.role : '';
+  const isFieldAgent = role === 'COLLATION_AGENT' || role === 'POLLING_OBSERVER';
+
+  // If logged in and on login page, send field agents straight to /pink-sheets, others to /
   if (decoded && request.nextUrl.pathname.startsWith('/login')) {
     const url = request.nextUrl.clone();
-    url.pathname = '/';
+    url.pathname = isFieldAgent ? '/pink-sheets' : '/';
     return NextResponse.redirect(url);
+  }
+
+  // Strict RBAC for Field Agents & Observers: ONLY /pink-sheets and /incidents are accessible
+  if (decoded && isFieldAgent) {
+    const p = request.nextUrl.pathname;
+    const allowedForAgent = p.startsWith('/pink-sheets') || p.startsWith('/incidents');
+    if (!allowedForAgent) {
+      const url = request.nextUrl.clone();
+      url.pathname = '/pink-sheets';
+      return NextResponse.redirect(url);
+    }
+    return NextResponse.next();
   }
 
   // Role-Based Route Protection: Only Super Admin and HQ Admin can access /setup
   if (decoded && request.nextUrl.pathname.startsWith('/setup')) {
-    const role = typeof decoded.role === 'string' ? decoded.role : '';
     if (role !== 'SUPER_ADMIN' && role !== 'HQ_ADMIN') {
       const url = request.nextUrl.clone();
       url.pathname = '/';
@@ -36,7 +50,6 @@ export async function proxy(request: NextRequest) {
 
   // Role-Based Route Protection: Only Regional Coordinators, HQ Admins, and Super Admins can access /verification
   if (decoded && request.nextUrl.pathname.startsWith('/verification')) {
-    const role = typeof decoded.role === 'string' ? decoded.role : '';
     if (role !== 'SUPER_ADMIN' && role !== 'HQ_ADMIN' && role !== 'REGIONAL_COORD') {
       const url = request.nextUrl.clone();
       url.pathname = '/';
@@ -50,7 +63,6 @@ export async function proxy(request: NextRequest) {
     (request.nextUrl.pathname.startsWith('/audit') ||
       request.nextUrl.pathname.startsWith('/agents'))
   ) {
-    const role = typeof decoded.role === 'string' ? decoded.role : '';
     if (role !== 'SUPER_ADMIN' && role !== 'HQ_ADMIN' && role !== 'REGIONAL_COORD') {
       const url = request.nextUrl.clone();
       url.pathname = '/';

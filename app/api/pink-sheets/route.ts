@@ -327,127 +327,167 @@ export async function POST(request: Request) {
         ? String(revisionReason).trim()
         : 'Updated vote counts';
 
-    // Atomic transaction: prevents partial vote totals or race-condition crashes when
-    // multiple agents submit simultaneously or double-tap Save on slow mobile networks.
-    const txResult = await prisma.$transaction(async (tx) => {
-      const existingPinkSheet = await tx.pinkSheet.findUnique({
-        where: {
-          eventId_pollingStationId: {
-            eventId: targetEventId,
-            pollingStationId: station.id,
-          },
-        },
-        include: {
-          voteResults: {
-            include: { candidate: true },
-          },
-        },
-      });
+    // Atomic transaction with generous wait/timeout + transient concurrency retry:
+    // prevents P2028 pool timeouts or P2002/P2034 double-tap races when 20+ agents submit at once.
+    const runTx = () =>
+      prisma.$transaction(
+        async (tx) => {
+          const existingPinkSheet = await tx.pinkSheet.findUnique({
+            where: {
+              eventId_pollingStationId: {
+                eventId: targetEventId,
+                pollingStationId: station.id,
+              },
+            },
+            include: {
+              voteResults: {
+                include: { candidate: true },
+              },
+            },
+          });
 
-      const isRevision = Boolean(existingPinkSheet);
-      const mergedImages = existingPinkSheet
-        ? Array.from(new Set([...(existingPinkSheet.imageUrls || []), ...incomingImages]))
-        : incomingImages;
+          const isRevision = Boolean(existingPinkSheet);
+          if (existingPinkSheet?.status === 'VERIFIED' && isFieldRole) {
+            throw new Error('LOCKED_VERIFIED');
+          }
 
-      const previousVotesMap: Record<string, number> = {};
-      if (existingPinkSheet) {
-        existingPinkSheet.voteResults.forEach((vr) => {
-          previousVotesMap[vr.candidate.code] = vr.votesCount;
-        });
-        previousVotesMap.REJECTED = existingPinkSheet.rejectedVotes || 0;
-        previousVotesMap.SPOILED = existingPinkSheet.spoiledVotes || 0;
+          const mergedImages = existingPinkSheet
+            ? Array.from(new Set([...(existingPinkSheet.imageUrls || []), ...incomingImages]))
+            : incomingImages;
+
+          // Agent submissions go to PENDING for Admin approval; Admin/Supervisor direct entries are VERIFIED.
+          // Even when over-voting/variance is detected, keep results in the system for live tracking (do not auto-reject);
+          // overVotingFlag + an automatic Critical Incident alert admins to the variance.
+          const nextStatus = isFieldRole ? 'PENDING' : 'VERIFIED';
+
+          const previousVotesMap: Record<string, number> = {};
+          if (existingPinkSheet) {
+            existingPinkSheet.voteResults.forEach((vr) => {
+              previousVotesMap[vr.candidate.code] = vr.votesCount;
+            });
+            previousVotesMap.REJECTED = existingPinkSheet.rejectedVotes || 0;
+            previousVotesMap.SPOILED = existingPinkSheet.spoiledVotes || 0;
+          }
+
+          const savedSheet = await tx.pinkSheet.upsert({
+            where: {
+              eventId_pollingStationId: {
+                eventId: targetEventId,
+                pollingStationId: station.id,
+              },
+            },
+            update: {
+              totalVotesCast: cast,
+              rejectedVotes: rej,
+              spoiledVotes: spoiled,
+              validVotes: val,
+              overVotingFlag,
+              imageUrls: mergedImages,
+              status: nextStatus,
+              updatedAt: new Date(),
+            },
+            create: {
+              eventId: targetEventId,
+              pollingStationId: station.id,
+              submittedById: userId,
+              totalVotesCast: cast,
+              rejectedVotes: rej,
+              spoiledVotes: spoiled,
+              validVotes: val,
+              overVotingFlag,
+              imageUrls: incomingImages,
+              submissionMethod: submissionMethod || 'APP',
+              status: nextStatus,
+            },
+          });
+
+          // Atomically replace all VoteResults inside the same transaction
+          await tx.voteResult.deleteMany({
+            where: { pinkSheetId: savedSheet.id },
+          });
+
+          if (voteRowsToInsert.length > 0) {
+            await tx.voteResult.createMany({
+              data: voteRowsToInsert.map((r) => ({
+                pinkSheetId: savedSheet.id,
+                candidateId: r.candidateId,
+                votesCount: r.votesCount,
+              })),
+            });
+          }
+
+          if (overVotingFlag) {
+            await tx.incident.create({
+              data: {
+                pollingStationId: station.id,
+                pinkSheetId: savedSheet.id,
+                reportedById: userId,
+                issue: `${isRevision ? 'Over-voting on Revision' : 'Over-voting'}: ${cast.toLocaleString()} votes cast exceeds album max (${centerMaxVoters.toLocaleString()}) at ${station.name} (${station.code})`,
+                severity: 'CRITICAL',
+                status: 'PENDING',
+                notes: `Automated integrity check flagged over-voting (+${(cast - centerMaxVoters).toLocaleString()} over album limit).`,
+              },
+            });
+          }
+
+          await tx.auditLog.create({
+            data: {
+              userId,
+              action: isRevision ? 'Pink Sheet Revised' : 'Pink Sheet Submitted',
+              actionLabel: overVotingFlag ? 'Over-Voting Flagged' : isRevision ? 'Correction' : 'Submitted',
+              targetEntity: 'PinkSheet',
+              targetId: `${station.name} (${station.code})`,
+              beforeValue: isRevision ? JSON.stringify(previousVotesMap) : null,
+              afterValue: JSON.stringify(afterVotesMap),
+              reason: isRevision
+                ? effectiveRevisionReason
+                : `Submitted ${val.toLocaleString()} valid + ${rej.toLocaleString()} rejected = ${cast.toLocaleString()} in box (${spoiled.toLocaleString()} spoiled) / ${centerMaxVoters.toLocaleString()} max voters.`,
+            },
+          });
+
+          return { savedSheet, isRevision };
+        },
+        { maxWait: 15000, timeout: 25000 }
+      );
+
+    let txResult: Awaited<ReturnType<typeof runTx>> | null = null;
+    for (let attempt = 0; attempt < 3; attempt++) {
+      try {
+        txResult = await runTx();
+        break;
+      } catch (err: unknown) {
+        const code = (err as { code?: string })?.code;
+        const isTransient = code === 'P2002' || code === 'P2028' || code === 'P2034';
+        if (!isTransient || attempt === 2) {
+          throw err;
+        }
+        await new Promise((r) => setTimeout(r, 150 + attempt * 200 + Math.floor(Math.random() * 120)));
       }
+    }
 
-      const savedSheet = await tx.pinkSheet.upsert({
-        where: {
-          eventId_pollingStationId: {
-            eventId: targetEventId,
-            pollingStationId: station.id,
-          },
-        },
-        update: {
-          totalVotesCast: cast,
-          rejectedVotes: rej,
-          spoiledVotes: spoiled,
-          validVotes: val,
-          overVotingFlag,
-          imageUrls: mergedImages,
-          status: overVotingFlag ? 'REJECTED' : 'VERIFIED',
-          updatedAt: new Date(),
-        },
-        create: {
-          eventId: targetEventId,
-          pollingStationId: station.id,
-          submittedById: userId,
-          totalVotesCast: cast,
-          rejectedVotes: rej,
-          spoiledVotes: spoiled,
-          validVotes: val,
-          overVotingFlag,
-          imageUrls: incomingImages,
-          submissionMethod: submissionMethod || 'APP',
-          status: overVotingFlag ? 'REJECTED' : 'VERIFIED',
-        },
-      });
-
-      // Atomically replace all VoteResults inside the same transaction
-      await tx.voteResult.deleteMany({
-        where: { pinkSheetId: savedSheet.id },
-      });
-
-      if (voteRowsToInsert.length > 0) {
-        await tx.voteResult.createMany({
-          data: voteRowsToInsert.map((r) => ({
-            pinkSheetId: savedSheet.id,
-            candidateId: r.candidateId,
-            votesCount: r.votesCount,
-          })),
-        });
-      }
-
-      if (overVotingFlag) {
-        await tx.incident.create({
-          data: {
-            pollingStationId: station.id,
-            pinkSheetId: savedSheet.id,
-            reportedById: userId,
-            issue: `${isRevision ? 'Over-voting on Revision' : 'Over-voting'}: ${cast.toLocaleString()} votes cast exceeds album max (${centerMaxVoters.toLocaleString()}) at ${station.name} (${station.code})`,
-            severity: 'CRITICAL',
-            status: 'PENDING',
-            notes: `Automated integrity check flagged over-voting (+${(cast - centerMaxVoters).toLocaleString()} over album limit).`,
-          },
-        });
-      }
-
-      await tx.auditLog.create({
-        data: {
-          userId,
-          action: isRevision ? 'Pink Sheet Revised' : 'Pink Sheet Submitted',
-          actionLabel: overVotingFlag ? 'Over-Voting Flagged' : isRevision ? 'Correction' : 'Submitted',
-          targetEntity: 'PinkSheet',
-          targetId: `${station.name} (${station.code})`,
-          beforeValue: isRevision ? JSON.stringify(previousVotesMap) : null,
-          afterValue: JSON.stringify(afterVotesMap),
-          reason: isRevision
-            ? effectiveRevisionReason
-            : `Submitted ${val.toLocaleString()} valid + ${rej.toLocaleString()} rejected = ${cast.toLocaleString()} in box (${spoiled.toLocaleString()} spoiled) / ${centerMaxVoters.toLocaleString()} max voters.`,
-        },
-      });
-
-      return { savedSheet, isRevision };
-    });
+    if (!txResult) {
+      throw new Error('Transaction did not complete');
+    }
 
     return NextResponse.json({
       ...txResult.savedSheet,
       isRevised: txResult.isRevision,
       overVoting: overVotingFlag,
       message: overVotingFlag
-        ? 'Pink sheet recorded and automatically flagged for over-voting.'
+        ? 'Pink sheet recorded and sent to the system with an over-voting variance flag.'
         : txResult.isRevision
         ? 'Pink sheet revised and audit diff recorded.'
+        : txResult.savedSheet.status === 'PENDING'
+        ? 'Pink sheet submitted and queued for Admin approval.'
         : 'Results recorded and verified immediately.',
     });
   } catch (error) {
+    if (error instanceof Error && error.message === 'LOCKED_VERIFIED') {
+      return NextResponse.json(
+        { error: 'This pink sheet has already been approved and locked by an Admin. Contact an Admin to amend it.' },
+        { status: 403 }
+      );
+    }
     console.error('Error creating/updating pink sheet:', error);
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
   }

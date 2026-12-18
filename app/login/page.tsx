@@ -218,7 +218,10 @@ export default function LoginPage() {
         return;
       }
 
-      router.push('/');
+      const loginData = await loginRes.json().catch(() => ({}));
+      const userRole = loginData?.user?.role;
+      const isFieldAgent = userRole === 'COLLATION_AGENT' || userRole === 'POLLING_OBSERVER';
+      router.push(isFieldAgent ? '/pink-sheets' : '/');
       router.refresh();
     } catch {
       setError('Connection failed. Please try again.');

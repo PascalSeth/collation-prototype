@@ -32,6 +32,7 @@ import {
 import { useEvent } from '../../../lib/EventContext';
 import { isSupervisorOrAbove, isAdminOrAbove, canApproveSubmission, ROLE_LABELS } from '../../../lib/rbac';
 import CandidateAvatar from '../../../components/CandidateAvatar';
+import PinkSheetOcrCompare from '../../../components/PinkSheetOcrCompare';
 import {
   FOCUS_CANDIDATE,
   findFocusCandidate,
@@ -705,6 +706,25 @@ export default function PinkSheetsPage() {
     setErrorMsg('');
 
     try {
+      let uploadedUrl = '';
+      if (selectedFile) {
+        setUploadingImage(true);
+        const fd = new FormData();
+        fd.append('file', selectedFile);
+        fd.append('folder', 'pink-sheets');
+        const upRes = await fetch('/api/upload', { method: 'POST', body: fd });
+        setUploadingImage(false);
+
+        if (!upRes.ok) {
+          const upErr = await upRes.json().catch(() => ({}));
+          setErrorMsg(upErr.error || 'Failed to upload pink sheet photo.');
+          setSubmitting(false);
+          return;
+        }
+        const upJson = await upRes.json();
+        uploadedUrl = upJson.url || '';
+      }
+
       const res = await fetch('/api/pink-sheets', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -716,7 +736,7 @@ export default function PinkSheetsPage() {
           spoiledVotes: spoiledVotes || 0,
           votes: candidateVotes,
           revisionReason: isRevisionMode ? revisionReason.trim() || undefined : undefined,
-          imageUrls: [],
+          imageUrls: uploadedUrl ? [uploadedUrl] : [],
         }),
       });
 
@@ -969,12 +989,13 @@ export default function PinkSheetsPage() {
         </div>
 
         <div>
-          <p className="text-[11px] font-medium text-slate-400">Flagged</p>
-          <p className={`text-2xl font-black mt-1 leading-none ${flaggedCount > 0 ? 'text-red-600' : 'text-slate-950'}`}>
-            {flaggedCount}
+          <p className="text-[11px] font-medium text-slate-400">Pending Approval</p>
+          <p className={`text-2xl font-black mt-1 leading-none ${pendingCount > 0 ? 'text-amber-600' : 'text-slate-950'}`}>
+            {pendingCount}
+            {flaggedCount > 0 && <span className="text-sm text-red-600 ml-1.5">· {flaggedCount} flag</span>}
           </p>
           <p className="text-[11px] text-slate-400 mt-1.5">
-            {flaggedCount > 0 ? 'Over-voting excluded from totals' : 'No over-voting flags'}
+            {pendingCount > 0 ? 'Awaiting admin review' : flaggedCount > 0 ? 'Over-voting flagged' : 'All reviewed'}
           </p>
         </div>
       </section>
@@ -1068,7 +1089,10 @@ export default function PinkSheetsPage() {
                   ? 'bg-slate-300'
                   : sheet.overVoting || sheet.status === 'REJECTED'
                   ? 'bg-red-500'
+                  : sheet.status === 'PENDING'
+                  ? 'bg-amber-400'
                   : 'bg-emerald-500';
+                const isLockedForUser = sheet?.status === 'VERIFIED' && !isSupervisor;
                 const rankBadgeClass =
                   fp?.focusRank === 1
                     ? 'bg-emerald-50 text-emerald-700'
@@ -1086,11 +1110,16 @@ export default function PinkSheetsPage() {
                     <div className="flex items-center gap-3 min-w-0">
                       <span className={`w-2 h-2 rounded-full shrink-0 ${dotColor}`} />
                       <div className="min-w-0">
-                        <div className="flex items-center gap-2">
+                        <div className="flex items-center gap-2 flex-wrap">
                           <p className="text-sm font-bold text-slate-900 truncate">{st.name}</p>
                           {sheet?.overVoting && (
                             <span className="px-1.5 py-0.5 rounded bg-red-50 text-red-700 text-[10px] font-bold shrink-0">
                               Over-voting
+                            </span>
+                          )}
+                          {sheet && !sheet.overVoting && sheet.status === 'PENDING' && (
+                            <span className="px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 text-[10px] font-bold shrink-0">
+                              Pending Approval
                             </span>
                           )}
                         </div>
@@ -1125,17 +1154,23 @@ export default function PinkSheetsPage() {
                             <button
                               type="button"
                               onClick={() => openDossier(sheet, 'tally')}
-                              className="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold border-0 cursor-pointer"
+                              className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold border-0 cursor-pointer ${
+                                isSupervisor && sheet.status === 'PENDING'
+                                  ? 'bg-[#006B3F] hover:bg-[#005532] text-white'
+                                  : 'bg-slate-100 hover:bg-slate-200 text-slate-700'
+                              }`}
                             >
-                              View
+                              {isSupervisor && sheet.status === 'PENDING' ? 'Review' : 'View'}
                             </button>
-                            <button
-                              type="button"
-                              onClick={() => openSubmitModalForStation(st)}
-                              className="px-2.5 py-1.5 rounded-lg bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 text-xs font-semibold cursor-pointer"
-                            >
-                              Edit
-                            </button>
+                            {!isLockedForUser && (
+                              <button
+                                type="button"
+                                onClick={() => openSubmitModalForStation(st)}
+                                className="px-2.5 py-1.5 rounded-lg bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 text-xs font-semibold cursor-pointer"
+                              >
+                                Edit
+                              </button>
+                            )}
                           </div>
                         </>
                       ) : (
@@ -1347,8 +1382,8 @@ export default function PinkSheetsPage() {
                 <div className="p-2.5 bg-amber-50 border border-amber-200 text-amber-950 text-[11px] rounded-xl flex items-start gap-2">
                   <AlertTriangle size={14} className="shrink-0 text-amber-600 mt-0.5" />
                   <p className="leading-snug">
-                    <strong>Over-Voting Detected:</strong> Total cast ({calculatedTotalCast.toLocaleString()}) exceeds{' '}
-                    <strong>{selectedStation?.name}</strong>&apos;s album max ({activeMaxVoters.toLocaleString()}). Submitting will auto-flag this sheet as <strong>REJECTED</strong> and log a Critical Incident.
+                    <strong>Over-Voting / Variance Detected:</strong> Total cast ({calculatedTotalCast.toLocaleString()}) exceeds{' '}
+                    <strong>{selectedStation?.name}</strong>&apos;s album max ({activeMaxVoters.toLocaleString()}). Submitting will still send these results into the system for live tracking, with a variance flag logged for Admin review.
                   </p>
                 </div>
               )}
@@ -1641,6 +1676,50 @@ export default function PinkSheetsPage() {
                 </div>
               </div>
 
+              {/* 3. Signed Pink Sheet Photo Upload (for Admin OCR & Visual Verification) */}
+              <div className="space-y-1.5">
+                <label className="block text-[10px] font-extrabold text-slate-500 uppercase tracking-wider">
+                  3. Signed Pink Sheet Photo (For Admin OCR Verification)
+                </label>
+
+                {previewUrl ? (
+                  <div className="rounded-xl border border-emerald-200 bg-emerald-50/30 p-2.5 flex items-center gap-3">
+                    <img
+                      src={previewUrl}
+                      alt="Pink sheet preview"
+                      className="w-16 h-16 object-cover rounded-lg border border-slate-200 shrink-0"
+                    />
+                    <div className="min-w-0 flex-1">
+                      <p className="text-xs font-bold text-slate-800 truncate">{selectedFile?.name}</p>
+                      <p className="text-[10px] text-emerald-700 font-semibold mt-0.5">
+                        Ready to upload with submission
+                      </p>
+                      <button
+                        type="button"
+                        onClick={clearSelectedFile}
+                        className="mt-1 text-[10px] font-bold text-red-600 hover:underline border-0 bg-transparent p-0 cursor-pointer"
+                      >
+                        Remove photo
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <label className="flex items-center justify-center gap-2 p-3 border border-dashed border-slate-300 hover:border-emerald-600 bg-slate-50/70 hover:bg-emerald-50/30 rounded-xl cursor-pointer transition-colors">
+                    <Camera size={15} className="text-slate-500" />
+                    <span className="text-xs font-semibold text-slate-600">
+                      Tap to snap or upload signed pink sheet photo
+                    </span>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      capture="environment"
+                      onChange={handleFileChange}
+                      className="hidden"
+                    />
+                  </label>
+                )}
+              </div>
+
               {/* Optional Revision Note (if revising) */}
               {isRevisionMode && (
                 <div className="space-y-1">
@@ -1680,20 +1759,20 @@ export default function PinkSheetsPage() {
               <button
                 type="button"
                 onClick={handleSubmitPinkSheet}
-                disabled={submitting || !selectedStation?.code}
+                disabled={submitting || uploadingImage || !selectedStation?.code}
                 className="flex-1 py-2 bg-emerald-800 hover:bg-emerald-900 text-white text-xs font-extrabold rounded-xl disabled:opacity-40 transition-colors border-0 cursor-pointer flex items-center justify-center gap-1.5"
               >
-                {submitting ? (
+                {submitting || uploadingImage ? (
                   <>
                     <Loader2 size={13} className="animate-spin" />
-                    <span>Saving results...</span>
+                    <span>{uploadingImage ? 'Uploading photo...' : 'Saving results...'}</span>
                   </>
                 ) : !isOnline ? (
                   'Save Offline (Browser Cache)'
                 ) : isRevisionMode ? (
                   'Save Updated Results'
                 ) : (
-                  'Save Results'
+                  'Submit for Approval'
                 )}
               </button>
             </div>
@@ -1901,9 +1980,58 @@ export default function PinkSheetsPage() {
               </button>
             </div>
 
-            {/* Body: Clean Single-Column Results & Audit View */}
+            {/* Body: Admin Side-by-Side Photo + OCR Check & Results View */}
             <div className="flex-1 overflow-y-auto">
-              <div className="p-4 space-y-3.5">
+              <div className="p-4 space-y-4">
+                {/* Signed Pink Sheet Photo + Admin OCR Comparison */}
+                {isSupervisor && (
+                  <div className="space-y-3">
+                    {selectedSheet.images && selectedSheet.images.length > 0 && (
+                      <div className="rounded-xl border border-slate-200/80 bg-slate-50/60 p-3 space-y-2">
+                        <div className="flex items-center justify-between">
+                          <span className="text-[11px] font-bold text-slate-600 inline-flex items-center gap-1.5">
+                            <ImageIcon size={13} className="text-emerald-700" />
+                            Signed Pink Sheet Photo ({selectedSheet.images.length})
+                          </span>
+                          <a
+                            href={selectedSheet.images[0]}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="text-[11px] font-semibold text-emerald-700 hover:underline inline-flex items-center gap-1"
+                          >
+                            Full Size <ExternalLink size={11} />
+                          </a>
+                        </div>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                          {selectedSheet.images.map((img, i) => (
+                            <a
+                              key={i}
+                              href={img}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="block rounded-lg overflow-hidden border border-slate-200 bg-white"
+                            >
+                              <img
+                                src={img}
+                                alt={`Signed pink sheet ${i + 1}`}
+                                className="w-full max-h-60 object-contain bg-slate-950/5"
+                              />
+                            </a>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
+                    <PinkSheetOcrCompare
+                      imageUrls={selectedSheet.images || []}
+                      candidates={candidates}
+                      manualVotes={selectedSheet.votes || {}}
+                      manualValid={selectedSheet.valid || 0}
+                      manualRejected={selectedSheet.rejected || 0}
+                      manualSpoiled={selectedSheet.spoiled || 0}
+                    />
+                  </div>
+                )}
                 {/* Ballot #8 Nii Tan Centre Scorecard inside Dossier */}
                 {(() => {
                   const fp = computeFocusPerformance(candidates as any[], selectedSheet.votes, selectedSheet.valid);

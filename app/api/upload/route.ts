@@ -43,7 +43,8 @@ export async function POST(request: Request) {
 
     const ext = file.name.split('.').pop()?.replace(/[^a-zA-Z0-9]/g, '') || 'jpg';
     const cleanName = file.name.replace(/\.[^.]+$/, '').replace(/[^a-zA-Z0-9]/g, '_').toLowerCase().slice(0, 40) || 'image';
-    const fileName = `${folder}/${Date.now()}_${cleanName}.${ext}`;
+    const rand = Math.random().toString(36).slice(2, 8);
+    const fileName = `${folder}/${Date.now()}_${rand}_${cleanName}.${ext}`;
     const buffer = Buffer.from(await file.arrayBuffer());
 
     // Primary: Upload to Supabase Storage when configured

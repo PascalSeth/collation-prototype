@@ -2,22 +2,24 @@ import { PrismaClient } from "../app/generated/prisma/client";
 import { PrismaPg } from "@prisma/adapter-pg"; 
 
 const globalForPrisma = global as unknown as {
-  prismaClientV3: PrismaClient | undefined;
+  prismaClientV4: PrismaClient | undefined;
 };
 
 const adapter = new PrismaPg({
   connectionString: process.env.DATABASE_URL,
-  max: 5,
+  max: 15,
+  idleTimeoutMillis: 30000,
+  connectionTimeoutMillis: 15000,
 });
 
 export const prisma =
-  globalForPrisma.prismaClientV3 ||
+  globalForPrisma.prismaClientV4 ||
   new PrismaClient({
     adapter,
   });
 
 if (process.env.NODE_ENV !== "production") {
-  globalForPrisma.prismaClientV3 = prisma;
+  globalForPrisma.prismaClientV4 = prisma;
 }
 
 export default prisma;
