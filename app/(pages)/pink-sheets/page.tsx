@@ -470,6 +470,18 @@ export default function PinkSheetsPage() {
     }
   }
 
+  // Enter / keyboard "Next" jumps to the next number field (faster mobile entry)
+  function focusNextNumericInput(e: React.KeyboardEvent<HTMLInputElement>) {
+    if (e.key !== 'Enter') return;
+    e.preventDefault();
+    const all = Array.from(
+      document.querySelectorAll<HTMLInputElement>('input[inputmode="numeric"]')
+    ).filter((el) => el.offsetParent !== null && !el.disabled);
+    const next = all[all.indexOf(e.currentTarget) + 1];
+    if (next) next.focus();
+    else e.currentTarget.blur();
+  }
+
   function openSubmitModalForStation(station?: StationItem) {
     setSelectedFile(null);
     if (previewUrl) {
@@ -1669,6 +1681,9 @@ export default function PinkSheetsPage() {
                               <input
                                 type="number"
                                 inputMode="numeric"
+                                enterKeyHint="next"
+                                onFocus={(e) => e.currentTarget.select()}
+                                onKeyDown={focusNextNumericInput}
                                 min={0}
                                 value={val === 0 ? '' : val}
                                 onChange={(e) => {
@@ -1711,6 +1726,9 @@ export default function PinkSheetsPage() {
                             <input
                               type="number"
                               inputMode="numeric"
+                                enterKeyHint="next"
+                                onFocus={(e) => e.currentTarget.select()}
+                                onKeyDown={focusNextNumericInput}
                               min={0}
                               value={rejectedVotes === 0 ? '' : rejectedVotes}
                               onChange={(e) => setRejectedVotes(Math.max(0, parseInt(e.target.value, 10) || 0))}
@@ -1738,6 +1756,9 @@ export default function PinkSheetsPage() {
                             <input
                               type="number"
                               inputMode="numeric"
+                                enterKeyHint="next"
+                                onFocus={(e) => e.currentTarget.select()}
+                                onKeyDown={focusNextNumericInput}
                               min={0}
                               value={spoiledVotes === 0 ? '' : spoiledVotes}
                               onChange={(e) => setSpoiledVotes(Math.max(0, parseInt(e.target.value, 10) || 0))}

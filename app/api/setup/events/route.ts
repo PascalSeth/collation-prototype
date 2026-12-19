@@ -21,7 +21,7 @@ export async function GET() {
         _count: {
           select: {
             candidates: true,
-            pinkSheets: true,
+            pinkSheets: { where: { status: 'VERIFIED' } },
           }
         }
       },

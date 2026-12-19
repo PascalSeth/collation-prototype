@@ -59,7 +59,7 @@ export async function GET(request: Request) {
       where: {
         pinkSheet: {
           eventId: event.id,
-          status: { not: 'REJECTED' },
+          status: 'VERIFIED',
         },
       },
       _sum: { votesCount: true },
@@ -125,7 +125,7 @@ export async function GET(request: Request) {
       prisma.pinkSheet.findMany({
         where: {
           eventId: event.id,
-          status: { not: 'REJECTED' },
+          status: 'VERIFIED',
         },
         include: {
           pollingStation: {

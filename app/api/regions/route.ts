@@ -55,7 +55,7 @@ export async function GET(request: Request) {
       prisma.pinkSheet.findMany({
         where: {
           eventId: event.id,
-          status: { not: 'REJECTED' },
+          status: 'VERIFIED',
         },
         include: {
           pollingStation: {
