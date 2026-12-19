@@ -125,7 +125,7 @@ export async function GET(request: Request) {
       prisma.pinkSheet.findMany({
         where: {
           eventId: event.id,
-          status: 'VERIFIED',
+          status: { not: 'REJECTED' },
         },
         include: {
           pollingStation: {
@@ -153,12 +153,13 @@ export async function GET(request: Request) {
     ]);
 
     const totalPinkSheetsSubmitted = allEventSheets.length;
-    const totalVotesCast = allEventSheets.reduce((s, sh) => s + (sh.validVotes || 0), 0);
-    const totalRejectedVotes = allEventSheets.reduce((s, sh) => s + (sh.rejectedVotes || 0), 0);
+    const verifiedSheets = allEventSheets.filter((sh) => sh.status === 'VERIFIED');
+    const totalVotesCast = verifiedSheets.reduce((s, sh) => s + (sh.validVotes || 0), 0);
+    const totalRejectedVotes = verifiedSheets.reduce((s, sh) => s + (sh.rejectedVotes || 0), 0);
 
-    // Per-centre Nii Tan breakdown & centres leading count
+    // Per-centre Nii Tan breakdown & centres leading count (verified results only)
     let centresLeading = 0;
-    const recentCentres = allEventSheets.slice(0, 8).map((sh) => {
+    const recentCentres = verifiedSheets.slice(0, 8).map((sh) => {
       const ps = sh.pollingStation;
       const reg = ps?.region || ps?.constituency?.region;
       const sorted = [...sh.voteResults].sort((a, b) => b.votesCount - a.votesCount);
@@ -197,8 +198,8 @@ export async function GET(request: Request) {
       };
     });
 
-    // Count all centres where Ballot #8 is leading
-    for (const sh of allEventSheets) {
+    // Count all centres where Ballot #8 is leading (verified results only)
+    for (const sh of verifiedSheets) {
       if (!focusCand || sh.validVotes <= 0) continue;
       const focusVotes = sh.voteResults.find((v) => v.candidateId === focusCand.id)?.votesCount || 0;
       const maxOther = sh.voteResults
@@ -225,11 +226,12 @@ export async function GET(request: Request) {
         return psRegionId === reg.id;
       });
       const reportedStations = regSheets.length;
-      const regValidVotes = regSheets.reduce((s, sh) => s + (sh.validVotes || 0), 0);
+      const regVerifiedSheets = regSheets.filter((sh) => sh.status === 'VERIFIED');
+      const regValidVotes = regVerifiedSheets.reduce((s, sh) => s + (sh.validVotes || 0), 0);
 
-      // Sum candidate votes in this region
+      // Sum candidate votes in this region (verified results only)
       const regCandTotals = new Map<string, number>();
-      for (const sh of regSheets) {
+      for (const sh of regVerifiedSheets) {
         for (const vr of sh.voteResults) {
           regCandTotals.set(vr.candidateId, (regCandTotals.get(vr.candidateId) || 0) + vr.votesCount);
         }

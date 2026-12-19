@@ -55,7 +55,7 @@ export async function GET(request: Request) {
       prisma.pinkSheet.findMany({
         where: {
           eventId: event.id,
-          status: 'VERIFIED',
+          status: { not: 'REJECTED' },
         },
         include: {
           pollingStation: {
@@ -93,6 +93,7 @@ export async function GET(request: Request) {
       let totalRegionRejected = 0;
 
       regionPinkSheets.forEach((ps: any) => {
+        if (ps.status !== 'VERIFIED') return;
         totalRegionRejected += ps.rejectedVotes || 0;
         ps.voteResults.forEach((vr: any) => {
           candVotesRegion[vr.candidateId] = (candVotesRegion[vr.candidateId] || 0) + vr.votesCount;
@@ -127,6 +128,7 @@ export async function GET(request: Request) {
         let totalConVotes = 0;
 
         conPinkSheets.forEach((ps: any) => {
+          if (ps.status !== 'VERIFIED') return;
           ps.voteResults.forEach((vr: any) => {
             candVotesCon[vr.candidateId] = (candVotesCon[vr.candidateId] || 0) + vr.votesCount;
             totalConVotes += vr.votesCount;
