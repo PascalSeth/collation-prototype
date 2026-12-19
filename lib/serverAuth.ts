@@ -40,8 +40,9 @@ export async function getAuthenticatedUser(): Promise<AuthenticatedUser | null> 
     });
 
     if (!user || user.status !== 'Active') return null;
-    // Reject sessions issued before the password/PIN was changed
-    if (decoded.cv !== (await credentialFingerprint(user))) return null;
+    // Reject sessions issued before the password/PIN was changed.
+    // Legacy tokens (issued before this check existed, no `cv`) stay valid until they expire (max 24h).
+    if (decoded.cv !== undefined && decoded.cv !== (await credentialFingerprint(user))) return null;
     return user as AuthenticatedUser;
   } catch (error) {
     console.error('getAuthenticatedUser error:', error);

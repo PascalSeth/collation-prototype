@@ -27,7 +27,10 @@ export async function GET() {
       return NextResponse.json({ error: 'User profile not found in database' }, { status: 404 });
     }
 
-    if (dbUser.status !== 'Active' || decoded.cv !== (await credentialFingerprint(dbUser))) {
+    if (
+      dbUser.status !== 'Active' ||
+      (decoded.cv !== undefined && decoded.cv !== (await credentialFingerprint(dbUser)))
+    ) {
       cookieStore.delete('auth-session');
       return NextResponse.json({ error: 'Session expired. Please sign in again.' }, { status: 401 });
     }

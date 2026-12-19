@@ -35,9 +35,13 @@ export function EventProvider({ children }: { children: React.ReactNode }) {
   const [allEvents, setAllEvents] = useState<ElectionEvent[]>([]);
   const [selectedEvent, setSelectedEvent] = useState<ElectionEvent>(DEFAULT_EVENT);
 
-  const fetchEvents = async () => {
+  const fetchEvents = async (attempt = 0): Promise<void> => {
     try {
       const res = await fetch('/api/setup/events');
+      if (!res.ok && attempt < 3) {
+        await new Promise((r) => setTimeout(r, 1500 * (attempt + 1)));
+        return fetchEvents(attempt + 1);
+      }
       if (res.ok) {
         const data = await res.json();
         if (Array.isArray(data) && data.length > 0) {
@@ -88,6 +92,10 @@ export function EventProvider({ children }: { children: React.ReactNode }) {
       }
     } catch (err) {
       console.error('Error loading events in context:', err);
+      if (attempt < 3 && (typeof navigator === 'undefined' || navigator.onLine)) {
+        await new Promise((r) => setTimeout(r, 1500 * (attempt + 1)));
+        return fetchEvents(attempt + 1);
+      }
     }
   };
 

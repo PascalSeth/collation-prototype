@@ -228,6 +228,16 @@ export default function PinkSheetsPage() {
         fetch('/api/auth/profile'),
       ]);
 
+      if (profRes.status === 401 || stationsRes.status === 401) {
+        // Session is no longer valid (e.g. password changed) – clear cookie and sign in again
+        try {
+          window.localStorage.removeItem('ndc_profile_cache_v1');
+          await fetch('/api/auth/logout', { method: 'POST' });
+        } catch {}
+        window.location.href = '/login';
+        return;
+      }
+
       if (sheetsRes.ok) {
         const data: PinkSheetItem[] = (await sheetsRes.json()) || [];
         setPinkSheets(data);
