@@ -24,23 +24,32 @@ export async function GET(request: Request) {
     }
 
     const currentUser = await getAuthenticatedUser();
+    if (!currentUser) {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    }
     const isFieldRole =
-      currentUser?.role === 'COLLATION_AGENT' || currentUser?.role === 'POLLING_OBSERVER';
+      currentUser.role === 'COLLATION_AGENT' || currentUser.role === 'POLLING_OBSERVER';
 
     const whereClause: Record<string, unknown> = { eventId: event.id };
     if (statusParam && statusParam !== 'All') {
       whereClause.status = statusParam;
     }
-    if (isFieldRole && currentUser?.assignedStationId) {
+    if (isFieldRole && currentUser.assignedStationId) {
       // Field agents only see pink sheets for their designated centre
       whereClause.pollingStationId = currentUser.assignedStationId;
-    } else if (isFieldRole && currentUser?.assignedRegionId) {
+    } else if (
+      (isFieldRole || currentUser.role === 'REGIONAL_COORD') &&
+      currentUser.assignedRegionId
+    ) {
       whereClause.pollingStation = {
         OR: [
           { regionId: currentUser.assignedRegionId },
           { constituency: { regionId: currentUser.assignedRegionId } },
         ],
       };
+    } else if (isFieldRole) {
+      // Field role with no assignment: show nothing rather than everything
+      return NextResponse.json([]);
     }
 
     const dbPinkSheets = await prisma.pinkSheet.findMany({

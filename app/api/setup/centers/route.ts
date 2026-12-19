@@ -21,11 +21,16 @@ export async function GET(request: Request) {
     if (isFieldRole && currentUser?.assignedStationId) {
       // Field agents strictly see only their designated voting centre
       where.id = currentUser.assignedStationId;
-    } else if (isFieldRole && currentUser?.assignedRegionId) {
+    } else if (
+      (isFieldRole || currentUser?.role === 'REGIONAL_COORD') &&
+      currentUser?.assignedRegionId
+    ) {
       where.OR = [
         { regionId: currentUser.assignedRegionId },
         { constituency: { regionId: currentUser.assignedRegionId } },
       ];
+    } else if (isFieldRole) {
+      return NextResponse.json([]);
     } else if (constituencyId) {
       where.constituencyId = constituencyId;
     } else if (regionId) {

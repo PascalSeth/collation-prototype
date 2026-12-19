@@ -35,6 +35,12 @@ export async function GET() {
       return NextResponse.json({ error: 'Session expired. Please sign in again.' }, { status: 401 });
     }
 
+    // Regional Coordinators cover all regions
+    if (dbUser.role === 'REGIONAL_COORD') {
+      dbUser.assignedRegionId = null;
+      dbUser.assignedRegion = null;
+    }
+
     return NextResponse.json({
       id: dbUser.id,
       name: dbUser.name,
