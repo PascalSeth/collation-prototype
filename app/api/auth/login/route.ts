@@ -34,11 +34,12 @@ export async function POST(request: Request) {
 
     // Verify password against stored passwordHash / plainPassword (with fallback to legacy pinHash if passwordHash is not yet populated)
     const hashedInput = await hashPassword(inputPassword);
+    const hashedLower = await hashPassword(inputPassword.toLowerCase());
     const hasConfiguredPassword = Boolean(user.passwordHash || user.plainPassword);
     const isPasswordValid =
-      (user.passwordHash && hashedInput === user.passwordHash) ||
-      (user.plainPassword && inputPassword === user.plainPassword) ||
-      (!hasConfiguredPassword && user.pinHash && hashedInput === user.pinHash);
+      (user.plainPassword && inputPassword.toLowerCase() === user.plainPassword.toLowerCase()) ||
+      (user.passwordHash && (hashedInput === user.passwordHash || hashedLower === user.passwordHash)) ||
+      (!hasConfiguredPassword && user.pinHash && (hashedInput === user.pinHash || hashedLower === user.pinHash));
 
     if (!isPasswordValid) {
       return NextResponse.json({ error: 'Invalid username or password' }, { status: 401 });
