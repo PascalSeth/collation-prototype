@@ -1,8 +1,12 @@
 import { NextResponse } from 'next/server';
 import prisma from '../../../../lib/prisma';
 import { hashPassword } from '../../../../lib/auth';
-import { sendAccountCredentialsEmail } from '../../../../lib/mailer';
-import { getAuthenticatedUser, requireRoles } from '../../../../lib/serverAuth';
+import { requireRoles } from '../../../../lib/serverAuth';
+import {
+  resolveNameParts,
+  generateUniqueUsernameAndEmail,
+  generateSurnamePassword,
+} from '../../../../lib/credentials';
 
 const dbRoleToFeRole: Record<string, string> = {
   POLLING_OBSERVER: 'Observer',
@@ -19,10 +23,6 @@ const feRoleToDbRole: Record<string, 'POLLING_OBSERVER' | 'COLLATION_AGENT' | 'R
   'Super Admin': 'SUPER_ADMIN',
   'HQ Admin': 'HQ_ADMIN',
 };
-
-function generateDefaultPassword(): string {
-  return `Pass#${Math.floor(100000 + Math.random() * 900000)}`;
-}
 
 function formatRelativeTime(date: Date | null): string {
   if (!date) return 'Never';
@@ -123,10 +123,12 @@ export async function POST(request: Request) {
     const auth = await requireRoles(['SUPER_ADMIN', 'HQ_ADMIN', 'REGIONAL_COORD']);
     if (auth.errorResponse) return auth.errorResponse;
 
-    const { name, email, phone, role, region, constituency, centerCode, username, password } = await request.json();
+    const { firstName, lastName, name, phone, role, region, constituency, centerCode, username, password } =
+      await request.json();
 
-    if (!name?.trim() || !email?.trim()) {
-      return NextResponse.json({ error: 'Full name and email address are required.' }, { status: 400 });
+    const parts = resolveNameParts({ firstName, lastName, name });
+    if (!parts.fullName) {
+      return NextResponse.json({ error: 'First name and last name are required.' }, { status: 400 });
     }
 
     let assignedRegionId: string | null = null;
@@ -185,19 +187,22 @@ export async function POST(request: Request) {
       }
     }
 
-    const finalPassword = typeof password === 'string' && password.trim() ? password.trim() : generateDefaultPassword();
+    const { username: customId, email: generatedEmail } = await generateUniqueUsernameAndEmail(
+      parts.firstName,
+      parts.lastName,
+      typeof username === 'string' ? username : undefined
+    );
+    const finalPassword =
+      typeof password === 'string' && password.trim()
+        ? password.trim()
+        : generateSurnamePassword(parts.lastName, parts.firstName);
     const passwordHash = await hashPassword(finalPassword);
-
-    const customId =
-      typeof username === 'string' && username.trim()
-        ? username.trim()
-        : `NDC-A-${String(Date.now()).slice(-4)}`;
     const dbRole = feRoleToDbRole[role] || 'COLLATION_AGENT';
 
     const newAgent = await prisma.user.create({
       data: {
-        name: name.trim(),
-        email: email.trim().toLowerCase(),
+        name: parts.fullName,
+        email: generatedEmail,
         phone: typeof phone === 'string' ? phone.trim() : '',
         role: dbRole,
         customId,
@@ -221,21 +226,10 @@ export async function POST(request: Request) {
       },
     });
 
-    await sendAccountCredentialsEmail({
-      toEmail: newAgent.email,
-      agentName: newAgent.name,
-      customId,
-      password: finalPassword,
-      role: role || 'Collation Agent',
-      region: resolvedRegionName,
-      constituency: constituency || 'Regional Congress Centre',
-      centerCode: centerCode || 'N/A',
-    });
-
     return NextResponse.json({
       ...newAgent,
+      username: customId,
       plainPassword: finalPassword,
-      emailSent: true,
     });
   } catch (error: unknown) {
     console.error('Error creating agent:', error);
@@ -252,7 +246,7 @@ export async function PUT(request: Request) {
     const auth = await requireRoles(['SUPER_ADMIN', 'HQ_ADMIN', 'REGIONAL_COORD']);
     if (auth.errorResponse) return auth.errorResponse;
 
-    const { id, name, email, phone, role, region, constituency, centerCode, username, password, resetCredentials } =
+    const { id, firstName, lastName, name, phone, role, region, constituency, centerCode, username, password, resetCredentials } =
       await request.json();
 
     if (!id) {
@@ -320,9 +314,9 @@ export async function PUT(request: Request) {
       if (con) assignedConstituencyId = con.id;
     }
 
+    const parts = resolveNameParts({ firstName, lastName, name: name || user.name });
     const dataToUpdate: Record<string, unknown> = {
-      name: typeof name === 'string' && name.trim() ? name.trim() : user.name,
-      email: typeof email === 'string' && email.trim() ? email.trim().toLowerCase() : user.email,
+      name: parts.fullName || user.name,
       phone: typeof phone === 'string' ? phone.trim() : user.phone,
       role: feRoleToDbRole[role] || user.role,
       assignedRegionId,
@@ -331,12 +325,12 @@ export async function PUT(request: Request) {
     };
 
     if (typeof username === 'string' && username.trim()) {
-      dataToUpdate.customId = username.trim();
+      dataToUpdate.customId = username.trim().toLowerCase();
     }
 
     let newPassword: string | null = null;
     if (resetCredentials) {
-      newPassword = generateDefaultPassword();
+      newPassword = generateSurnamePassword(parts.lastName, parts.firstName);
       dataToUpdate.plainPassword = newPassword;
       dataToUpdate.passwordHash = await hashPassword(newPassword);
     } else if (typeof password === 'string' && password.trim()) {
@@ -351,17 +345,6 @@ export async function PUT(request: Request) {
     });
 
     if (resetCredentials && newPassword) {
-      await sendAccountCredentialsEmail({
-        toEmail: updated.email,
-        agentName: updated.name,
-        customId: updated.customId || updated.email,
-        password: newPassword,
-        role: role || dbRoleToFeRole[updated.role],
-        region: region || 'National',
-        constituency: constituency || 'Regional Congress Centre',
-        centerCode: centerCode || 'N/A',
-      });
-
       await prisma.auditLog.create({
         data: {
           userId: auth.user.id,
@@ -369,7 +352,7 @@ export async function PUT(request: Request) {
           actionLabel: 'Credentials Reset',
           targetEntity: 'User',
           targetId: `${updated.name} (${updated.customId || updated.email})`,
-          reason: 'Generated fresh login password and emailed credentials.',
+          reason: 'Generated fresh login password.',
         },
       });
     }

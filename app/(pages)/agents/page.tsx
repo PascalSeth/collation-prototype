@@ -103,8 +103,8 @@ interface IssuedCredentials {
 
 interface AgentFormState {
   id?: string;
-  name: string;
-  email: string;
+  firstName: string;
+  lastName: string;
   phone: string;
   role: 'Collation Agent' | 'Observer' | 'Regional Coord.';
   regionId: string;
@@ -192,8 +192,8 @@ export default function AgentsPage() {
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState('');
   const [form, setForm] = useState<AgentFormState>({
-    name: '',
-    email: '',
+    firstName: '',
+    lastName: '',
     phone: '',
     role: 'Collation Agent',
     regionId: '',
@@ -214,11 +214,13 @@ export default function AgentsPage() {
     }, 4500);
   };
 
+  const selectedEventId = selectedEvent?.id;
+
   const fetchAll = useCallback(
     async (isManual = false) => {
       if (isManual) setRefreshing(true);
       try {
-        const qs = selectedEvent?.id ? `?eventId=${selectedEvent.id}` : '';
+        const qs = selectedEventId ? `?eventId=${selectedEventId}` : '';
         const [profRes, agentsRes, centersRes, regionsRes] = await Promise.all([
           fetch('/api/auth/profile'),
           fetch(`/api/setup/agents${qs}`),
@@ -253,27 +255,35 @@ export default function AgentsPage() {
         setRefreshing(false);
       }
     },
-    [selectedEvent?.id]
+    [selectedEventId]
   );
 
   useEffect(() => {
-    fetchAll();
+    let active = true;
+    (async () => {
+      if (!active) return;
+      await fetchAll();
+    })();
+    return () => {
+      active = false;
+    };
   }, [fetchAll]);
 
   // Scope visible centres & regions for Regional Coordinators
+  const assignedRegionId = profile?.assignedRegionId;
   const scopedRegions = useMemo(() => {
-    if (isRegCoord && profile?.assignedRegionId) {
-      return regions.filter((r) => r.id === profile.assignedRegionId);
+    if (isRegCoord && assignedRegionId) {
+      return regions.filter((r) => r.id === assignedRegionId);
     }
     return regions;
-  }, [regions, isRegCoord, profile?.assignedRegionId]);
+  }, [regions, isRegCoord, assignedRegionId]);
 
   const scopedCenters = useMemo(() => {
-    if (isRegCoord && profile?.assignedRegionId) {
-      return centers.filter((c) => c.regionId === profile.assignedRegionId);
+    if (isRegCoord && assignedRegionId) {
+      return centers.filter((c) => c.regionId === assignedRegionId);
     }
     return centers;
-  }, [centers, isRegCoord, profile?.assignedRegionId]);
+  }, [centers, isRegCoord, assignedRegionId]);
 
   // Map centreId/centreCode -> assigned agents
   const agentsByCenterId = useMemo(() => {
@@ -420,8 +430,8 @@ export default function AgentsPage() {
 
     setFormError('');
     setForm({
-      name: '',
-      email: '',
+      firstName: '',
+      lastName: '',
       phone: '',
       role: prefill?.role || 'Collation Agent',
       regionId: lockedRegionId,
@@ -441,11 +451,15 @@ export default function AgentsPage() {
         ? 'Observer'
         : 'Collation Agent';
 
+    const nameParts = agent.name.trim().split(/\s+/);
+    const first = nameParts[0] || '';
+    const last = nameParts.length > 1 ? nameParts.slice(1).join(' ') : '';
+
     setFormError('');
     setForm({
       id: agent.realId || agent.id,
-      name: agent.name,
-      email: agent.email,
+      firstName: first,
+      lastName: last,
       phone: agent.phone,
       role: normalizedRole,
       regionId: agent.regionId || (isRegCoord && profile?.assignedRegionId ? profile.assignedRegionId : ''),
@@ -460,10 +474,12 @@ export default function AgentsPage() {
   const handleSaveAgent = async (e: React.FormEvent) => {
     e.preventDefault();
     setFormError('');
-    if (!form.name.trim() || !form.email.trim()) {
-      setFormError('Full name and email address are required.');
+    if (!form.firstName.trim() || !form.lastName.trim()) {
+      setFormError('First name and last name are required.');
       return;
     }
+
+    const fullName = `${form.firstName.trim()} ${form.lastName.trim()}`.trim();
 
     setSaving(true);
     try {
@@ -473,8 +489,9 @@ export default function AgentsPage() {
 
       const payload = {
         ...(isEdit ? { id: form.id } : {}),
-        name: form.name.trim(),
-        email: form.email.trim(),
+        firstName: form.firstName.trim(),
+        lastName: form.lastName.trim(),
+        name: fullName,
         phone: form.phone.trim(),
         role: form.role,
         region: selectedReg?.id || form.regionId || '',
@@ -504,26 +521,26 @@ export default function AgentsPage() {
 
       if (!isEdit && data.plainPassword) {
         setIssuedCreds({
-          agentName: data.name || form.name.trim(),
-          username: data.customId || data.email,
+          agentName: data.name || fullName,
+          username: data.username || data.customId || '',
           password: data.plainPassword,
-          email: data.email || form.email.trim(),
+          email: data.phone || form.phone.trim() || '',
           role: form.role,
           assignment: assignmentLabel,
           mode: 'deployed',
         });
       } else if (isEdit && form.resetCredentials && data.plainPassword) {
         setIssuedCreds({
-          agentName: data.name || form.name.trim(),
-          username: data.customId || data.email,
+          agentName: data.name || fullName,
+          username: data.username || data.customId || '',
           password: data.plainPassword,
-          email: data.email || form.email.trim(),
+          email: data.phone || form.phone.trim() || '',
           role: form.role,
           assignment: assignmentLabel,
           mode: 'reset',
         });
       } else {
-        showToast('ok', isEdit ? `Updated ${form.name.trim()}` : `Deployed ${form.name.trim()}`);
+        showToast('ok', isEdit ? `Updated ${fullName}` : `Deployed ${fullName}`);
       }
 
       setModalOpen(false);
@@ -785,7 +802,7 @@ export default function AgentsPage() {
               </div>
               <div className="min-w-0">
                 <p className="text-[11px] font-extrabold text-emerald-950">
-                  {issuedCreds.mode === 'deployed' ? 'Agent Deployed & Credentials Emailed' : 'Fresh Password Issued & Emailed'}
+                  {issuedCreds.mode === 'deployed' ? 'Agent Deployed — Login Credentials Ready' : 'Fresh Password Generated'}
                 </p>
                 <p className="text-[10px] text-emerald-800 mt-0.5">
                   <strong>{issuedCreds.agentName}</strong> ({issuedCreds.role}) · {issuedCreds.assignment}
@@ -1501,34 +1518,33 @@ export default function AgentsPage() {
                 </div>
               )}
 
-              {/* Identity */}
+              {/* Identity: First Name, Last Name & Phone */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <div>
+                  <label className="block text-[10px] font-bold text-slate-600 uppercase tracking-wide mb-1">
+                    First Name *
+                  </label>
+                  <input
+                    required
+                    value={form.firstName}
+                    onChange={(e) => setForm((f) => ({ ...f, firstName: e.target.value }))}
+                    placeholder="e.g. Kwame"
+                    className="w-full px-3 py-2 rounded-lg border border-slate-200 bg-slate-50 focus:bg-white focus:border-emerald-500 focus:outline-none text-xs font-medium text-slate-900"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[10px] font-bold text-slate-600 uppercase tracking-wide mb-1">
+                    Last Name (Surname) *
+                  </label>
+                  <input
+                    required
+                    value={form.lastName}
+                    onChange={(e) => setForm((f) => ({ ...f, lastName: e.target.value }))}
+                    placeholder="e.g. Mensah"
+                    className="w-full px-3 py-2 rounded-lg border border-slate-200 bg-slate-50 focus:bg-white focus:border-emerald-500 focus:outline-none text-xs font-medium text-slate-900"
+                  />
+                </div>
                 <div className="sm:col-span-2">
-                  <label className="block text-[10px] font-bold text-slate-600 uppercase tracking-wide mb-1">
-                    Full Name *
-                  </label>
-                  <input
-                    required
-                    value={form.name}
-                    onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
-                    placeholder="e.g. Kwame Mensah"
-                    className="w-full px-3 py-2 rounded-lg border border-slate-200 bg-slate-50 focus:bg-white focus:border-emerald-500 focus:outline-none text-xs font-medium text-slate-900"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[10px] font-bold text-slate-600 uppercase tracking-wide mb-1">
-                    Email Address *
-                  </label>
-                  <input
-                    required
-                    type="email"
-                    value={form.email}
-                    onChange={(e) => setForm((f) => ({ ...f, email: e.target.value }))}
-                    placeholder="agent@ndc.gh"
-                    className="w-full px-3 py-2 rounded-lg border border-slate-200 bg-slate-50 focus:bg-white focus:border-emerald-500 focus:outline-none text-xs font-medium text-slate-900"
-                  />
-                </div>
-                <div>
                   <label className="block text-[10px] font-bold text-slate-600 uppercase tracking-wide mb-1">
                     Phone Number
                   </label>
@@ -1536,7 +1552,7 @@ export default function AgentsPage() {
                     type="tel"
                     value={form.phone}
                     onChange={(e) => setForm((f) => ({ ...f, phone: e.target.value }))}
-                    placeholder="024 000 0000"
+                    placeholder="e.g. 0244123456"
                     className="w-full px-3 py-2 rounded-lg border border-slate-200 bg-slate-50 focus:bg-white focus:border-emerald-500 focus:outline-none text-xs font-medium text-slate-900"
                   />
                 </div>
@@ -1638,7 +1654,7 @@ export default function AgentsPage() {
                     <Sparkles size={11} className="text-emerald-600" /> Portal Credentials
                   </span>
                   <span className="text-[9px] text-emerald-700 font-medium">
-                    {form.id ? 'Leave blank to keep current password' : 'Auto-generated & emailed if blank'}
+                    {form.id ? 'Leave blank to keep current password' : 'Auto-created from First & Last Name'}
                   </span>
                 </div>
 
@@ -1650,7 +1666,11 @@ export default function AgentsPage() {
                     <input
                       value={form.username}
                       onChange={(e) => setForm((f) => ({ ...f, username: e.target.value }))}
-                      placeholder="Auto e.g. NDC-A-4821"
+                      placeholder={
+                        form.firstName || form.lastName
+                          ? `Auto: ${form.firstName.toLowerCase().replace(/[^a-z]/g, '')}${form.lastName ? `.${form.lastName.toLowerCase().replace(/[^a-z]/g, '')}` : ''}`
+                          : 'Auto: firstname.lastname'
+                      }
                       className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white focus:border-emerald-500 focus:outline-none text-[11px] font-mono text-slate-800"
                     />
                   </div>
@@ -1663,7 +1683,7 @@ export default function AgentsPage() {
                       disabled={form.resetCredentials}
                       value={form.password}
                       onChange={(e) => setForm((f) => ({ ...f, password: e.target.value }))}
-                      placeholder="Auto e.g. Pass#123456"
+                      placeholder="Auto: surname + 3 digits"
                       className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white focus:border-emerald-500 focus:outline-none text-[11px] font-mono text-slate-800 disabled:bg-slate-100"
                     />
                   </div>
@@ -1684,7 +1704,7 @@ export default function AgentsPage() {
                       className="rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
                     />
                     <span className="text-[10px] font-semibold text-slate-700">
-                      Generate a fresh random password &amp; email credentials to agent
+                      Generate a fresh surname-based password
                     </span>
                   </label>
                 )}
@@ -1706,7 +1726,7 @@ export default function AgentsPage() {
                   className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-emerald-700 hover:bg-emerald-800 disabled:opacity-60 text-white text-[11px] font-extrabold shadow-xs transition-colors cursor-pointer"
                 >
                   {saving ? <Loader2 size={13} className="animate-spin" /> : <CheckCircle2 size={13} />}
-                  <span>{form.id ? 'Save Changes' : 'Deploy & Send Login'}</span>
+                  <span>{form.id ? 'Save Changes' : 'Deploy Agent'}</span>
                 </button>
               </div>
             </form>

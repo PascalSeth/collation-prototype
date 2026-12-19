@@ -1,12 +1,12 @@
 import { NextResponse } from 'next/server';
 import prisma from '../../../../lib/prisma';
 import { hashPassword } from '../../../../lib/auth';
-import { sendAccountCredentialsEmail } from '../../../../lib/mailer';
 import { requireRoles } from '../../../../lib/serverAuth';
-
-function generateDefaultPassword(): string {
-  return `Pass#${Math.floor(100000 + Math.random() * 900000)}`;
-}
+import {
+  resolveNameParts,
+  generateUniqueUsernameAndEmail,
+  generateSurnamePassword,
+} from '../../../../lib/credentials';
 
 const dbRoleToFeRole: Record<string, string> = {
   SUPER_ADMIN: 'Super Admin',
@@ -16,7 +16,10 @@ const dbRoleToFeRole: Record<string, string> = {
   POLLING_OBSERVER: 'Observer',
 };
 
-const feRoleToDbRole: Record<string, any> = {
+const feRoleToDbRole: Record<
+  string,
+  'SUPER_ADMIN' | 'HQ_ADMIN' | 'REGIONAL_COORD' | 'COLLATION_AGENT' | 'POLLING_OBSERVER'
+> = {
   'Super Admin': 'SUPER_ADMIN',
   'HQ Admin': 'HQ_ADMIN',
   'Regional Coord.': 'REGIONAL_COORD',
@@ -44,6 +47,7 @@ export async function GET() {
       username: u.customId || '',
       name: u.name,
       email: u.email,
+      phone: u.phone || '',
       role: dbRoleToFeRole[u.role] || 'HQ Admin',
       status: u.status || 'Active',
       lastLogin: u.lastActiveAt ? u.lastActiveAt.toISOString().split('T')[0] : '',
@@ -52,7 +56,7 @@ export async function GET() {
     }));
 
     return NextResponse.json(mappedUsers);
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error('Error getting system users:', error);
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
   }
@@ -63,25 +67,30 @@ export async function POST(request: Request) {
     const auth = await requireRoles(['SUPER_ADMIN']);
     if (auth.errorResponse) return auth.errorResponse;
 
-    const { name, email, username, password, role, twoFA } = await request.json();
+    const { firstName, lastName, name, phone, username, password, role, twoFA } = await request.json();
 
-    if (!name || !email) {
-      return NextResponse.json({ error: 'Name and email are required' }, { status: 400 });
+    const parts = resolveNameParts({ firstName, lastName, name });
+    if (!parts.fullName) {
+      return NextResponse.json({ error: 'First name and last name are required.' }, { status: 400 });
     }
 
     const dbRole = feRoleToDbRole[role] || 'HQ_ADMIN';
-    const customId = typeof username === 'string' && username.trim()
-      ? username.trim()
-      : `NDC-U-${String(Date.now()).slice(-4)}`;
-    const finalPassword = typeof password === 'string' && password.trim()
-      ? password.trim()
-      : generateDefaultPassword();
+    const { username: customId, email: generatedEmail } = await generateUniqueUsernameAndEmail(
+      parts.firstName,
+      parts.lastName,
+      typeof username === 'string' ? username : undefined
+    );
+    const finalPassword =
+      typeof password === 'string' && password.trim()
+        ? password.trim()
+        : generateSurnamePassword(parts.lastName, parts.firstName);
     const passwordHash = await hashPassword(finalPassword);
 
     const newUser = await prisma.user.create({
       data: {
-        name,
-        email,
+        name: parts.fullName,
+        email: generatedEmail,
+        phone: typeof phone === 'string' ? phone.trim() : '',
         role: dbRole,
         twoFactorEnabled: !!twoFA,
         customId,
@@ -91,18 +100,15 @@ export async function POST(request: Request) {
       }
     });
 
-    await sendAccountCredentialsEmail({
-      toEmail: email,
-      agentName: name,
-      customId,
-      password: finalPassword,
-      role: role || 'HQ Admin',
+    return NextResponse.json({
+      ...newUser,
+      username: customId,
+      plainPassword: finalPassword,
     });
-
-    return NextResponse.json(newUser);
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error('Error creating system user:', error);
-    if (error.code === 'P2002') {
+    const code = typeof error === 'object' && error !== null && 'code' in error ? (error as { code?: string }).code : undefined;
+    if (code === 'P2002') {
       return NextResponse.json({ error: 'A user with this email or username already exists.' }, { status: 400 });
     }
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
@@ -114,7 +120,7 @@ export async function PUT(request: Request) {
     const auth = await requireRoles(['SUPER_ADMIN']);
     if (auth.errorResponse) return auth.errorResponse;
 
-    const { id, name, email, username, password, role, twoFA, resetCredentials } = await request.json();
+    const { id, firstName, lastName, name, phone, username, password, role, twoFA, resetCredentials } = await request.json();
 
     if (!id) {
       return NextResponse.json({ error: 'User ID is required' }, { status: 400 });
@@ -133,20 +139,21 @@ export async function PUT(request: Request) {
       return NextResponse.json({ error: 'User not found' }, { status: 404 });
     }
 
-    const dataToUpdate: any = {
-      name,
-      email,
+    const parts = resolveNameParts({ firstName, lastName, name: name || user.name });
+    const dataToUpdate: Record<string, unknown> = {
+      name: parts.fullName || user.name,
+      phone: typeof phone === 'string' ? phone.trim() : user.phone,
       role: feRoleToDbRole[role] || user.role,
       twoFactorEnabled: !!twoFA,
     };
 
     if (typeof username === 'string' && username.trim()) {
-      dataToUpdate.customId = username.trim();
+      dataToUpdate.customId = username.trim().toLowerCase();
     }
 
     let newPassword: string | null = null;
     if (resetCredentials) {
-      newPassword = generateDefaultPassword();
+      newPassword = generateSurnamePassword(parts.lastName, parts.firstName);
       dataToUpdate.plainPassword = newPassword;
       dataToUpdate.passwordHash = await hashPassword(newPassword);
     } else if (typeof password === 'string' && password.trim()) {
@@ -160,20 +167,15 @@ export async function PUT(request: Request) {
       data: dataToUpdate
     });
 
-    if (resetCredentials && newPassword) {
-      await sendAccountCredentialsEmail({
-        toEmail: email || user.email,
-        agentName: name || user.name,
-        customId: updatedUser.customId || updatedUser.email,
-        password: newPassword,
-        role: role || dbRoleToFeRole[updatedUser.role] || 'HQ Admin',
-      });
-    }
-
-    return NextResponse.json(updatedUser);
-  } catch (error: any) {
+    return NextResponse.json({
+      ...updatedUser,
+      username: updatedUser.customId || '',
+      plainPassword: newPassword || updatedUser.plainPassword || '',
+    });
+  } catch (error: unknown) {
     console.error('Error updating system user:', error);
-    if (error.code === 'P2002') {
+    const code = typeof error === 'object' && error !== null && 'code' in error ? (error as { code?: string }).code : undefined;
+    if (code === 'P2002') {
       return NextResponse.json({ error: 'A user with this email or username already exists.' }, { status: 400 });
     }
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
@@ -212,7 +214,7 @@ export async function PATCH(request: Request) {
     });
 
     return NextResponse.json(updated);
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error('Error updating user status:', error);
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
   }
@@ -248,7 +250,7 @@ export async function DELETE(request: Request) {
     });
 
     return NextResponse.json({ success: true });
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error('Error deleting user:', error);
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
   }

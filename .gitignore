@@ -40,3 +40,7 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# election-day credential exports, local backups & CLI scripts
+/backups
+/scripts

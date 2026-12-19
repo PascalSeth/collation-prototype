@@ -22,6 +22,7 @@ interface AdminUser {
   username: string;
   name: string;
   email: string;
+  phone: string;
   role: 'Super Admin' | 'HQ Admin';
   status: 'Active' | 'Suspended' | string;
   lastLogin: string;
@@ -44,8 +45,9 @@ export default function SetupUsersPage() {
   const [formError, setFormError] = useState('');
   const [form, setForm] = useState({
     id: '',
-    name: '',
-    email: '',
+    firstName: '',
+    lastName: '',
+    phone: '',
     username: '',
     password: '',
     role: 'HQ Admin' as 'Super Admin' | 'HQ Admin',
@@ -73,16 +75,34 @@ export default function SetupUsersPage() {
   }, []);
 
   useEffect(() => {
-    fetchUsers();
-  }, [fetchUsers]);
+    let active = true;
+    (async () => {
+      try {
+        const res = await fetch('/api/setup/users');
+        if (res.ok && active) {
+          const data = await res.json();
+          setUsers(Array.isArray(data) ? data : []);
+        }
+      } catch (err) {
+        console.error('Error loading admin accounts:', err);
+      } finally {
+        if (active) setLoading(false);
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const openModal = (u?: AdminUser) => {
     setFormError('');
     if (u) {
+      const parts = u.name.trim().split(/\s+/);
       setForm({
         id: u.realId || u.id,
-        name: u.name,
-        email: u.email,
+        firstName: parts[0] || '',
+        lastName: parts.length > 1 ? parts.slice(1).join(' ') : '',
+        phone: u.phone || '',
         username: u.username || u.id,
         password: '',
         role: u.role === 'Super Admin' ? 'Super Admin' : 'HQ Admin',
@@ -92,8 +112,9 @@ export default function SetupUsersPage() {
     } else {
       setForm({
         id: '',
-        name: '',
-        email: '',
+        firstName: '',
+        lastName: '',
+        phone: '',
         username: '',
         password: '',
         role: 'HQ Admin',
@@ -107,8 +128,8 @@ export default function SetupUsersPage() {
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     setFormError('');
-    if (!form.name.trim() || !form.email.trim()) {
-      setFormError('Name and email are required.');
+    if (!form.firstName.trim() || !form.lastName.trim()) {
+      setFormError('First name and last name are required.');
       return;
     }
     setSaving(true);
@@ -119,8 +140,10 @@ export default function SetupUsersPage() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           ...(isEdit ? { id: form.id } : {}),
-          name: form.name.trim(),
-          email: form.email.trim(),
+          firstName: form.firstName.trim(),
+          lastName: form.lastName.trim(),
+          name: `${form.firstName.trim()} ${form.lastName.trim()}`.trim(),
+          phone: form.phone.trim(),
           username: form.username.trim(),
           password: form.password.trim(),
           role: form.role,
@@ -134,7 +157,13 @@ export default function SetupUsersPage() {
         return;
       }
       setModalOpen(false);
-      notify('ok', isEdit ? 'Admin account updated.' : 'Admin account created & credentials emailed.');
+      if (!isEdit && data.username && data.plainPassword) {
+        notify('ok', `Created login — Username: ${data.username} · Password: ${data.plainPassword}`);
+      } else if (isEdit && form.resetCredentials && data.plainPassword) {
+        notify('ok', `Fresh password set — Username: ${data.username || form.username} · Password: ${data.plainPassword}`);
+      } else {
+        notify('ok', isEdit ? 'Admin account updated.' : 'Admin account created.');
+      }
       await fetchUsers();
     } catch {
       setFormError('Network error saving account.');
@@ -172,14 +201,15 @@ export default function SetupUsersPage() {
         body: JSON.stringify({
           id: u.realId,
           name: u.name,
-          email: u.email,
+          phone: u.phone,
           role: u.role,
           twoFA: u.twoFA,
           resetCredentials: true,
         }),
       });
       if (res.ok) {
-        notify('ok', `Fresh password generated & emailed to ${u.email}.`);
+        const d = await res.json();
+        notify('ok', `Fresh password generated for ${u.name}: ${d.plainPassword || '(updated)'}`);
         await fetchUsers();
       } else {
         const d = await res.json();
@@ -300,8 +330,12 @@ export default function SetupUsersPage() {
 
                     <div className="flex items-center gap-2 text-[11px] text-slate-500 flex-wrap">
                       <span className="font-mono text-slate-700">@{u.username || u.id}</span>
-                      <span>·</span>
-                      <span className="truncate">{u.email}</span>
+                      {u.phone && (
+                        <>
+                          <span>·</span>
+                          <span className="font-mono text-slate-600">{u.phone}</span>
+                        </>
+                      )}
                       {u.lastLogin && (
                         <>
                           <span>·</span>
@@ -430,25 +464,36 @@ export default function SetupUsersPage() {
                 </p>
               )}
 
-              <div>
-                <label className="block font-medium text-slate-700 mb-1">Full name</label>
-                <input
-                  required
-                  value={form.name}
-                  onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
-                  placeholder="e.g. Kwaku Mensah"
-                  className="w-full px-3 py-2 rounded-lg border border-slate-200 focus:outline-none focus:border-slate-900"
-                />
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-medium text-slate-700 mb-1">First name *</label>
+                  <input
+                    required
+                    value={form.firstName}
+                    onChange={(e) => setForm((f) => ({ ...f, firstName: e.target.value }))}
+                    placeholder="e.g. Kwaku"
+                    className="w-full px-3 py-2 rounded-lg border border-slate-200 focus:outline-none focus:border-slate-900"
+                  />
+                </div>
+                <div>
+                  <label className="block font-medium text-slate-700 mb-1">Last name *</label>
+                  <input
+                    required
+                    value={form.lastName}
+                    onChange={(e) => setForm((f) => ({ ...f, lastName: e.target.value }))}
+                    placeholder="e.g. Mensah"
+                    className="w-full px-3 py-2 rounded-lg border border-slate-200 focus:outline-none focus:border-slate-900"
+                  />
+                </div>
               </div>
 
               <div>
-                <label className="block font-medium text-slate-700 mb-1">Email</label>
+                <label className="block font-medium text-slate-700 mb-1">Phone number</label>
                 <input
-                  required
-                  type="email"
-                  value={form.email}
-                  onChange={(e) => setForm((f) => ({ ...f, email: e.target.value }))}
-                  placeholder="admin@ndc.gh"
+                  type="tel"
+                  value={form.phone}
+                  onChange={(e) => setForm((f) => ({ ...f, phone: e.target.value }))}
+                  placeholder="e.g. 0244123456"
                   className="w-full px-3 py-2 rounded-lg border border-slate-200 focus:outline-none focus:border-slate-900"
                 />
               </div>
@@ -459,7 +504,11 @@ export default function SetupUsersPage() {
                   <input
                     value={form.username}
                     onChange={(e) => setForm((f) => ({ ...f, username: e.target.value }))}
-                    placeholder="Auto if blank"
+                    placeholder={
+                      form.firstName || form.lastName
+                        ? `Auto: ${form.firstName.toLowerCase().replace(/[^a-z]/g, '')}${form.lastName ? `.${form.lastName.toLowerCase().replace(/[^a-z]/g, '')}` : ''}`
+                        : 'Auto: first.last'
+                    }
                     className="w-full px-3 py-2 rounded-lg border border-slate-200 font-mono focus:outline-none focus:border-slate-900"
                   />
                 </div>
@@ -486,7 +535,7 @@ export default function SetupUsersPage() {
                   disabled={form.resetCredentials}
                   value={form.password}
                   onChange={(e) => setForm((f) => ({ ...f, password: e.target.value }))}
-                  placeholder={form.id ? 'Leave blank to keep current' : 'Auto-generated & emailed if blank'}
+                  placeholder={form.id ? 'Leave blank to keep current' : 'Auto: surname + 3 digits'}
                   className="w-full px-3 py-2 rounded-lg border border-slate-200 font-mono focus:outline-none focus:border-slate-900 disabled:bg-slate-100"
                 />
               </div>
@@ -505,7 +554,7 @@ export default function SetupUsersPage() {
                     }
                     className="rounded border-slate-300"
                   />
-                  <span>Generate a new random password &amp; email credentials</span>
+                  <span>Generate a fresh surname-based password</span>
                 </label>
               )}
 

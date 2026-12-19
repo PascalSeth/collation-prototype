@@ -14,7 +14,6 @@ import {
   Maximize2,
   Loader2,
   Crop,
-  Zap,
 } from 'lucide-react';
 
 type Point = { x: number; y: number }; // normalized 0..1 relative to source image
@@ -36,193 +35,8 @@ const DEFAULT_CORNERS: Quad = [
 ];
 
 /**
- * Fast pure-TS real-time document quadrilateral detector (~3-5ms per frame on 180px canvas).
- * Finds the largest bright paper region contrasted against a darker background and extracts its 4 corners.
- */
-function detectDocumentQuad(analysisCanvas: HTMLCanvasElement): Quad | null {
-  const w = analysisCanvas.width;
-  const h = analysisCanvas.height;
-  const ctx = analysisCanvas.getContext('2d', { willReadFrequently: true });
-  if (!ctx || w < 40 || h < 40) return null;
-
-  const data = ctx.getImageData(0, 0, w, h).data;
-  const total = w * h;
-  const lum = new Uint8Array(total);
-  const hist = new Uint32Array(256);
-
-  for (let i = 0, p = 0; i < data.length; i += 4, p++) {
-    const y = (data[i] * 77 + data[i + 1] * 150 + data[i + 2] * 29) >> 8;
-    lum[p] = y;
-    hist[y]++;
-  }
-
-  // Otsu threshold to separate bright paper sheet from darker desk/background
-  let sumTotal = 0;
-  for (let t = 0; t < 256; t++) sumTotal += t * hist[t];
-
-  let sumB = 0;
-  let wB = 0;
-  let maxVar = 0;
-  let threshold = 140;
-
-  for (let t = 0; t < 256; t++) {
-    wB += hist[t];
-    if (wB === 0) continue;
-    const wF = total - wB;
-    if (wF === 0) break;
-    sumB += t * hist[t];
-    const mB = sumB / wB;
-    const mF = (sumTotal - sumB) / wF;
-    const betweenVar = wB * wF * (mB - mF) * (mB - mF);
-    if (betweenVar > maxVar) {
-      maxVar = betweenVar;
-      threshold = t;
-    }
-  }
-
-  // Require real brightness separation between paper and background
-  if (threshold < 95 || threshold > 235) return null;
-
-  let brightSum = 0;
-  let brightCount = 0;
-  let darkSum = 0;
-  let darkCount = 0;
-  const mask = new Uint8Array(total);
-
-  for (let p = 0; p < total; p++) {
-    if (lum[p] >= threshold) {
-      mask[p] = 1;
-      brightSum += lum[p];
-      brightCount++;
-    } else {
-      darkSum += lum[p];
-      darkCount++;
-    }
-  }
-
-  if (brightCount < total * 0.14 || brightCount > total * 0.92 || darkCount === 0) {
-    return null;
-  }
-
-  const contrast = brightSum / brightCount - darkSum / darkCount;
-  if (contrast < 24) return null;
-
-  // Largest connected component of bright pixels (4-connected BFS)
-  const visited = new Uint8Array(total);
-  const queue = new Int32Array(total);
-
-  let bestCount = 0;
-  let bestTL = { x: w, y: h, score: Infinity };
-  let bestTR = { x: 0, y: h, score: -Infinity };
-  let bestBR = { x: 0, y: 0, score: -Infinity };
-  let bestBL = { x: w, y: 0, score: Infinity };
-
-  for (let start = 0; start < total; start++) {
-    if (mask[start] === 0 || visited[start] === 1) continue;
-
-    let head = 0;
-    let tail = 0;
-    queue[tail++] = start;
-    visited[start] = 1;
-
-    let count = 0;
-    let tl = { x: w, y: h, score: Infinity };
-    let tr = { x: 0, y: h, score: -Infinity };
-    let br = { x: 0, y: 0, score: -Infinity };
-    let bl = { x: w, y: 0, score: Infinity };
-
-    while (head < tail) {
-      const idx = queue[head++];
-      count++;
-      const x = idx % w;
-      const y = (idx - x) / w;
-
-      const sSum = x + y;
-      const sDiff = x - y;
-      if (sSum < tl.score) tl = { x, y, score: sSum };
-      if (sDiff > tr.score) tr = { x, y, score: sDiff };
-      if (sSum > br.score) br = { x, y, score: sSum };
-      if (sDiff < bl.score) bl = { x, y, score: sDiff };
-
-      if (x + 1 < w) {
-        const n = idx + 1;
-        if (mask[n] && !visited[n]) {
-          visited[n] = 1;
-          queue[tail++] = n;
-        }
-      }
-      if (x - 1 >= 0) {
-        const n = idx - 1;
-        if (mask[n] && !visited[n]) {
-          visited[n] = 1;
-          queue[tail++] = n;
-        }
-      }
-      if (y + 1 < h) {
-        const n = idx + w;
-        if (mask[n] && !visited[n]) {
-          visited[n] = 1;
-          queue[tail++] = n;
-        }
-      }
-      if (y - 1 >= 0) {
-        const n = idx - w;
-        if (mask[n] && !visited[n]) {
-          visited[n] = 1;
-          queue[tail++] = n;
-        }
-      }
-    }
-
-    if (count > bestCount) {
-      bestCount = count;
-      bestTL = tl;
-      bestTR = tr;
-      bestBR = br;
-      bestBL = bl;
-    }
-  }
-
-  // Document region must occupy a reasonable share of the frame
-  if (bestCount < total * 0.14 || bestCount > total * 0.92) return null;
-
-  const quad: Quad = [
-    { x: Math.max(0.01, Math.min(0.99, bestTL.x / w)), y: Math.max(0.01, Math.min(0.99, bestTL.y / h)) },
-    { x: Math.max(0.01, Math.min(0.99, bestTR.x / w)), y: Math.max(0.01, Math.min(0.99, bestTR.y / h)) },
-    { x: Math.max(0.01, Math.min(0.99, bestBR.x / w)), y: Math.max(0.01, Math.min(0.99, bestBR.y / h)) },
-    { x: Math.max(0.01, Math.min(0.99, bestBL.x / w)), y: Math.max(0.01, Math.min(0.99, bestBL.y / h)) },
-  ];
-
-  // Validate minimum edge lengths & non-degenerate quad
-  const d = (a: Point, b: Point) => Math.hypot(b.x - a.x, b.y - a.y);
-  const minEdge = Math.min(d(quad[0], quad[1]), d(quad[1], quad[2]), d(quad[2], quad[3]), d(quad[3], quad[0]));
-  if (minEdge < 0.22) return null;
-
-  // Ensure TL is left of TR and above BL
-  if (quad[0].x >= quad[1].x - 0.12 || quad[3].x >= quad[2].x - 0.12) return null;
-  if (quad[0].y >= quad[3].y - 0.12 || quad[1].y >= quad[2].y - 0.12) return null;
-
-  return quad;
-}
-
-function quadDelta(a: Quad, b: Quad): number {
-  let maxD = 0;
-  for (let i = 0; i < 4; i++) {
-    const dist = Math.hypot(a[i].x - b[i].x, a[i].y - b[i].y);
-    if (dist > maxD) maxD = dist;
-  }
-  return maxD;
-}
-
-function lerpQuad(prev: Quad, next: Quad, alpha = 0.4): Quad {
-  return [0, 1, 2, 3].map((i) => ({
-    x: prev[i].x + (next[i].x - prev[i].x) * alpha,
-    y: prev[i].y + (next[i].y - prev[i].y) * alpha,
-  })) as Quad;
-}
-
-/**
  * Solves an 8x8 linear system A * x = b using Gaussian elimination with partial pivoting.
+ * Computes the exact 3x3 projective homography from destination rectangle -> source quad.
  */
 function solveHomography(dst: Quad, src: Quad): number[] {
   const A: number[][] = [];
@@ -266,7 +80,7 @@ function solveHomography(dst: Quad, src: Quad): number[] {
 
 /**
  * Warps the 4-corner quadrilateral from `sourceCanvas` onto a flat rectangular document canvas
- * and applies the chosen WhatsApp-style document filter.
+ * and applies the chosen document scan filter.
  */
 function warpAndEnhanceDocument(
   sourceCanvas: HTMLCanvasElement,
@@ -396,24 +210,15 @@ export default function DocumentScannerModal({ open, onClose, onCapture }: Docum
 
 function DocumentScannerInner({ onClose, onCapture }: Omit<DocumentScannerModalProps, 'open'>) {
   const [stage, setStage] = useState<Stage>('camera');
-  const [autoCapture, setAutoCapture] = useState(true);
   const [cameraError, setCameraError] = useState<string | null>(null);
   const [cameraReady, setCameraReady] = useState(false);
-  const [flashActive, setFlashActive] = useState(false);
-
-  // Live auto-detection tracking state
-  const [detectedQuad, setDetectedQuad] = useState<Quad | null>(null);
-  const [steadyProgress, setSteadyProgress] = useState(0); // 0..100
-  const smoothedQuadRef = useRef<Quad | null>(null);
-  const steadyTicksRef = useRef(0);
-  const analysisCanvasRef = useRef<HTMLCanvasElement | null>(null);
 
   // Captured/loaded source image canvas + display data URL
   const sourceCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const [sourcePreviewUrl, setSourcePreviewUrl] = useState<string>('');
   const [sourceAspect, setSourceAspect] = useState<number>(3 / 4);
 
-  // 4 corners (auto-detected by default, optional manual adjust)
+  // 4 draggable crop corners (TL, TR, BR, BL)
   const [corners, setCorners] = useState<Quad>(DEFAULT_CORNERS);
   const [activeCornerIdx, setActiveCornerIdx] = useState<number | null>(null);
   const cropBoxRef = useRef<HTMLDivElement | null>(null);
@@ -435,78 +240,6 @@ function DocumentScannerInner({ onClose, onCapture }: Omit<DocumentScannerModalP
     }
   }, []);
 
-  const runWarpWithCorners = useCallback((src: HTMLCanvasElement, targetCorners: Quad, targetFilter: ScanFilter) => {
-    setProcessing(true);
-    requestAnimationFrame(() => {
-      const out = warpAndEnhanceDocument(src, targetCorners, targetFilter);
-      enhancedCanvasRef.current = out;
-      setEnhancedUrl(out.toDataURL('image/jpeg', 0.9));
-      setProcessing(false);
-    });
-  }, []);
-
-  const captureFromElement = useCallback(
-    (el: HTMLImageElement | HTMLVideoElement, natW: number, natH: number, predetectedQuad?: Quad | null) => {
-      const maxDim = 1800;
-      let w = natW;
-      let h = natH;
-      if (w > maxDim || h > maxDim) {
-        const s = maxDim / Math.max(w, h);
-        w = Math.round(w * s);
-        h = Math.round(h * s);
-      }
-      const canvas = document.createElement('canvas');
-      canvas.width = w;
-      canvas.height = h;
-      const ctx = canvas.getContext('2d');
-      if (ctx) ctx.drawImage(el, 0, 0, w, h);
-
-      // Auto-detect corners if not already detected live
-      let bestQuad = predetectedQuad || null;
-      if (!bestQuad) {
-        const aCanvas = document.createElement('canvas');
-        const aw = 180;
-        aCanvas.width = aw;
-        aCanvas.height = Math.max(60, Math.round((h / w) * aw));
-        const aCtx = aCanvas.getContext('2d');
-        if (aCtx) {
-          aCtx.drawImage(canvas, 0, 0, aCanvas.width, aCanvas.height);
-          bestQuad = detectDocumentQuad(aCanvas);
-        }
-      }
-
-      const finalCorners = bestQuad || DEFAULT_CORNERS;
-      sourceCanvasRef.current = canvas;
-      setSourceAspect(w / h);
-      setSourcePreviewUrl(canvas.toDataURL('image/jpeg', 0.9));
-      setCorners(finalCorners);
-
-      stopStream();
-      setCameraReady(false);
-      setDetectedQuad(null);
-      setSteadyProgress(0);
-      smoothedQuadRef.current = null;
-      steadyTicksRef.current = 0;
-
-      // Jump straight to enhanced preview (WhatsApp-style — zero stressful manual cropping!)
-      setStage('enhance');
-      runWarpWithCorners(canvas, finalCorners, filter);
-    },
-    [filter, runWarpWithCorners, stopStream]
-  );
-
-  const triggerShutter = useCallback(
-    (quadOverride?: Quad | null) => {
-      const video = videoRef.current;
-      if (!video || !video.videoWidth || !video.videoHeight) return;
-      setFlashActive(true);
-      window.setTimeout(() => setFlashActive(false), 180);
-      captureFromElement(video, video.videoWidth, video.videoHeight, quadOverride ?? smoothedQuadRef.current);
-    },
-    [captureFromElement]
-  );
-
-  // Camera initialization effect
   useEffect(() => {
     if (stage !== 'camera') {
       stopStream();
@@ -558,76 +291,40 @@ function DocumentScannerInner({ onClose, onCapture }: Omit<DocumentScannerModalP
     };
   }, [stage, stopStream]);
 
-  // Live Auto-Detect & Hold-Steady Auto-Capture Loop (~6.5 fps)
-  useEffect(() => {
-    if (stage !== 'camera' || !cameraReady) return;
-
-    if (!analysisCanvasRef.current) {
-      analysisCanvasRef.current = document.createElement('canvas');
-    }
-
-    const REQUIRED_STEADY_TICKS = 6; // ~0.9s steady hold triggers auto-capture
-
-    const timer = window.setInterval(() => {
-      const video = videoRef.current;
-      const aCanvas = analysisCanvasRef.current;
-      if (!video || !aCanvas || !video.videoWidth || !video.videoHeight) return;
-
-      const aw = 180;
-      const ah = Math.max(60, Math.round((video.videoHeight / video.videoWidth) * aw));
-      if (aCanvas.width !== aw || aCanvas.height !== ah) {
-        aCanvas.width = aw;
-        aCanvas.height = ah;
-      }
-
-      const aCtx = aCanvas.getContext('2d', { willReadFrequently: true });
-      if (!aCtx) return;
-      aCtx.drawImage(video, 0, 0, aw, ah);
-
-      const rawQuad = detectDocumentQuad(aCanvas);
-      if (!rawQuad) {
-        smoothedQuadRef.current = null;
-        steadyTicksRef.current = 0;
-        setDetectedQuad(null);
-        setSteadyProgress(0);
-        return;
-      }
-
-      const prev = smoothedQuadRef.current;
-      const smoothed = prev ? lerpQuad(prev, rawQuad, 0.42) : rawQuad;
-      smoothedQuadRef.current = smoothed;
-      setDetectedQuad(smoothed);
-
-      if (autoCapture) {
-        if (prev && quadDelta(prev, rawQuad) < 0.04) {
-          steadyTicksRef.current += 1;
-        } else {
-          steadyTicksRef.current = Math.max(0, steadyTicksRef.current - 1);
-        }
-        const pct = Math.min(100, Math.round((steadyTicksRef.current / REQUIRED_STEADY_TICKS) * 100));
-        setSteadyProgress(pct);
-
-        if (steadyTicksRef.current >= REQUIRED_STEADY_TICKS) {
-          window.clearInterval(timer);
-          triggerShutter(smoothed);
-        }
-      } else {
-        steadyTicksRef.current = 0;
-        setSteadyProgress(0);
-      }
-    }, 150);
-
-    return () => window.clearInterval(timer);
-  }, [stage, cameraReady, autoCapture, triggerShutter]);
-
   const goToCameraStage = () => {
     setCameraReady(false);
     setCameraError(null);
-    setDetectedQuad(null);
-    setSteadyProgress(0);
-    smoothedQuadRef.current = null;
-    steadyTicksRef.current = 0;
     setStage('camera');
+  };
+
+  const loadSourceToCanvas = (el: HTMLImageElement | HTMLVideoElement, natW: number, natH: number) => {
+    const maxDim = 1800;
+    let w = natW;
+    let h = natH;
+    if (w > maxDim || h > maxDim) {
+      const s = maxDim / Math.max(w, h);
+      w = Math.round(w * s);
+      h = Math.round(h * s);
+    }
+    const canvas = document.createElement('canvas');
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext('2d');
+    if (ctx) ctx.drawImage(el, 0, 0, w, h);
+
+    sourceCanvasRef.current = canvas;
+    setSourceAspect(w / h);
+    setSourcePreviewUrl(canvas.toDataURL('image/jpeg', 0.9));
+    setCorners(DEFAULT_CORNERS);
+    stopStream();
+    setCameraReady(false);
+    setStage('crop');
+  };
+
+  const handleShutter = () => {
+    const video = videoRef.current;
+    if (!video || !video.videoWidth || !video.videoHeight) return;
+    loadSourceToCanvas(video, video.videoWidth, video.videoHeight);
   };
 
   const handleGalleryFile = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -636,7 +333,7 @@ function DocumentScannerInner({ onClose, onCapture }: Omit<DocumentScannerModalP
     const url = URL.createObjectURL(file);
     const img = new Image();
     img.onload = () => {
-      captureFromElement(img, img.naturalWidth, img.naturalHeight);
+      loadSourceToCanvas(img, img.naturalWidth, img.naturalHeight);
       URL.revokeObjectURL(url);
     };
     img.src = url;
@@ -658,9 +355,6 @@ function DocumentScannerInner({ onClose, onCapture }: Omit<DocumentScannerModalP
     setSourceAspect(rot.width / rot.height);
     setSourcePreviewUrl(rot.toDataURL('image/jpeg', 0.9));
     setCorners(DEFAULT_CORNERS);
-    if (stage === 'enhance') {
-      runWarpWithCorners(rot, DEFAULT_CORNERS, filter);
-    }
   };
 
   const updateCornerFromPointer = (clientX: number, clientY: number, idx: number) => {
@@ -676,17 +370,29 @@ function DocumentScannerInner({ onClose, onCapture }: Omit<DocumentScannerModalP
     });
   };
 
+  const runWarp = useCallback(
+    (targetFilter: ScanFilter) => {
+      const src = sourceCanvasRef.current;
+      if (!src) return;
+      setProcessing(true);
+      requestAnimationFrame(() => {
+        const out = warpAndEnhanceDocument(src, corners, targetFilter);
+        enhancedCanvasRef.current = out;
+        setEnhancedUrl(out.toDataURL('image/jpeg', 0.9));
+        setProcessing(false);
+      });
+    },
+    [corners]
+  );
+
   const handleProceedToEnhance = () => {
-    const src = sourceCanvasRef.current;
-    if (!src) return;
     setStage('enhance');
-    runWarpWithCorners(src, corners, filter);
+    runWarp(filter);
   };
 
   const handleFilterChange = (nextFilter: ScanFilter) => {
     setFilter(nextFilter);
-    const src = sourceCanvasRef.current;
-    if (src) runWarpWithCorners(src, corners, nextFilter);
+    runWarp(nextFilter);
   };
 
   const handleConfirmScan = () => {
@@ -713,7 +419,7 @@ function DocumentScannerInner({ onClose, onCapture }: Omit<DocumentScannerModalP
           {stage !== 'camera' ? (
             <button
               type="button"
-              onClick={() => (stage === 'crop' ? setStage('enhance') : goToCameraStage())}
+              onClick={() => (stage === 'enhance' ? setStage('crop') : goToCameraStage())}
               className="w-8 h-8 rounded-lg bg-white/10 hover:bg-white/15 flex items-center justify-center text-white border-0 cursor-pointer"
               aria-label="Back"
             >
@@ -729,52 +435,30 @@ function DocumentScannerInner({ onClose, onCapture }: Omit<DocumentScannerModalP
               {stage === 'camera'
                 ? 'Scan Pink Sheet'
                 : stage === 'crop'
-                ? 'Fine-Tune Corners'
-                : 'Scanned Pink Sheet'}
+                ? 'Crop Document Edges'
+                : 'Preview Scanned Sheet'}
             </p>
             <p className="text-[10px] text-slate-400 leading-tight">
               {stage === 'camera'
-                ? autoCapture
-                  ? 'Point at pink sheet — auto-captures when steady'
-                  : 'Manual mode — tap shutter to capture'
+                ? 'Place pink sheet flat inside frame and tap shutter'
                 : stage === 'crop'
-                ? 'Optional: drag green handles if edges need tweaking'
-                : 'Auto-cropped & straightened · Ready to attach'}
+                ? 'Drag the 4 green corners to match edges'
+                : 'Choose Scan mode for clearest OCR'}
             </p>
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
-          {stage === 'camera' && !cameraError && (
-            <button
-              type="button"
-              onClick={() => {
-                setAutoCapture((p) => !p);
-                steadyTicksRef.current = 0;
-                setSteadyProgress(0);
-              }}
-              className={`px-2.5 py-1 rounded-full text-[10px] font-bold border cursor-pointer inline-flex items-center gap-1 transition-colors ${
-                autoCapture
-                  ? 'bg-emerald-500/20 text-emerald-300 border-emerald-400/40'
-                  : 'bg-white/5 text-slate-300 border-white/15'
-              }`}
-            >
-              <Zap size={11} />
-              <span>{autoCapture ? 'Auto' : 'Manual'}</span>
-            </button>
-          )}
-          <button
-            type="button"
-            onClick={() => {
-              stopStream();
-              onClose();
-            }}
-            className="w-8 h-8 rounded-lg bg-white/10 hover:bg-white/20 flex items-center justify-center text-slate-200 border-0 cursor-pointer"
-            aria-label="Close scanner"
-          >
-            <X size={16} />
-          </button>
-        </div>
+        <button
+          type="button"
+          onClick={() => {
+            stopStream();
+            onClose();
+          }}
+          className="w-8 h-8 rounded-lg bg-white/10 hover:bg-white/20 flex items-center justify-center text-slate-200 border-0 cursor-pointer"
+          aria-label="Close scanner"
+        >
+          <X size={16} />
+        </button>
       </div>
 
       {/* Hidden Gallery / Native Camera Input */}
@@ -787,7 +471,7 @@ function DocumentScannerInner({ onClose, onCapture }: Omit<DocumentScannerModalP
         className="hidden"
       />
 
-      {/* STAGE 1: LIVE CAMERA VIEWFINDER WITH AUTO-DETECT & AUTO-CAPTURE */}
+      {/* STAGE 1: LIVE CAMERA VIEWFINDER */}
       {stage === 'camera' && (
         <div className="flex-1 flex flex-col min-h-0 relative bg-black">
           <div className="flex-1 relative overflow-hidden flex items-center justify-center">
@@ -798,65 +482,17 @@ function DocumentScannerInner({ onClose, onCapture }: Omit<DocumentScannerModalP
                   playsInline
                   muted
                   autoPlay
-                  className="w-full h-full object-contain bg-black"
+                  className="w-full h-full object-cover"
                 />
-
-                {/* Live Detected Document Quad Overlay (WhatsApp-style tracking) */}
-                {detectedQuad && (
-                  <svg
-                    viewBox="0 0 100 100"
-                    preserveAspectRatio="none"
-                    className="pointer-events-none absolute inset-0 w-full h-full"
-                  >
-                    <polygon
-                      points={detectedQuad.map((c) => `${c.x * 100},${c.y * 100}`).join(' ')}
-                      fill="rgba(16, 185, 129, 0.16)"
-                      stroke="#34d399"
-                      strokeWidth="0.9"
-                      vectorEffect="non-scaling-stroke"
-                    />
-                  </svg>
-                )}
-
-                {/* Status Pill at top of viewfinder */}
-                {cameraReady && (
-                  <div className="pointer-events-none absolute top-4 inset-x-0 flex justify-center px-4">
-                    <div
-                      className={`px-3.5 py-1.5 rounded-full text-[11px] font-bold backdrop-blur-md border shadow-lg transition-all flex items-center gap-2 ${
-                        detectedQuad
-                          ? 'bg-emerald-600/90 text-white border-emerald-400/50'
-                          : 'bg-slate-950/75 text-slate-200 border-white/15'
-                      }`}
-                    >
-                      {detectedQuad ? (
-                        autoCapture ? (
-                          <>
-                            <span className="w-2 h-2 rounded-full bg-white animate-pulse" />
-                            <span>
-                              {steadyProgress > 25 ? 'Hold steady — capturing...' : 'Pink sheet detected'}
-                            </span>
-                            {steadyProgress > 0 && (
-                              <span className="w-10 h-1.5 bg-black/30 rounded-full overflow-hidden">
-                                <span
-                                  className="block h-full bg-white rounded-full transition-all duration-150"
-                                  style={{ width: `${steadyProgress}%` }}
-                                />
-                              </span>
-                            )}
-                          </>
-                        ) : (
-                          <span>Document detected · Tap shutter</span>
-                        )
-                      ) : (
-                        <span>Point camera at pink sheet on a darker surface</span>
-                      )}
-                    </div>
+                {/* Clean Document Alignment Guide */}
+                <div className="pointer-events-none absolute inset-0 flex items-center justify-center p-6 sm:p-10">
+                  <div className="relative w-full max-w-[340px] aspect-[3/4] max-h-full">
+                    <div className="absolute top-0 left-0 w-7 h-7 border-t-[3px] border-l-[3px] border-emerald-400 rounded-tl-md" />
+                    <div className="absolute top-0 right-0 w-7 h-7 border-t-[3px] border-r-[3px] border-emerald-400 rounded-tr-md" />
+                    <div className="absolute bottom-0 left-0 w-7 h-7 border-b-[3px] border-l-[3px] border-emerald-400 rounded-bl-md" />
+                    <div className="absolute bottom-0 right-0 w-7 h-7 border-b-[3px] border-r-[3px] border-emerald-400 rounded-br-md" />
                   </div>
-                )}
-
-                {/* Subtle shutter flash */}
-                {flashActive && <div className="pointer-events-none absolute inset-0 bg-white/80" />}
-
+                </div>
                 {!cameraReady && (
                   <div className="absolute inset-0 flex items-center justify-center bg-slate-950/70">
                     <div className="flex items-center gap-2 text-xs text-slate-300">
@@ -899,30 +535,22 @@ function DocumentScannerInner({ onClose, onCapture }: Omit<DocumentScannerModalP
 
             <button
               type="button"
-              onClick={() => triggerShutter()}
+              onClick={handleShutter}
               disabled={!cameraReady}
-              aria-label="Capture document now"
-              className={`w-16 h-16 rounded-full border-[4px] flex items-center justify-center p-1 bg-transparent cursor-pointer disabled:opacity-40 active:scale-95 transition-all ${
-                detectedQuad ? 'border-emerald-400' : 'border-white'
-              }`}
+              aria-label="Capture document"
+              className="w-16 h-16 rounded-full border-[4px] border-white flex items-center justify-center p-1 bg-transparent cursor-pointer disabled:opacity-40 active:scale-95 transition-transform"
             >
-              <span
-                className={`w-full h-full rounded-full block transition-colors ${
-                  detectedQuad ? 'bg-emerald-400' : 'bg-white'
-                }`}
-              />
+              <span className="w-full h-full rounded-full bg-white hover:bg-emerald-50 block" />
             </button>
 
-            <div className="w-12 text-right">
-              <span className="text-[10px] font-bold text-emerald-400 uppercase tracking-wider">
-                {autoCapture ? 'AUTO' : 'DOC'}
-              </span>
+            <div className="w-10 text-right">
+              <span className="text-[10px] font-bold text-emerald-400 uppercase tracking-wider">DOC</span>
             </div>
           </div>
         </div>
       )}
 
-      {/* STAGE 2 (OPTIONAL): FINE-TUNE CORNERS */}
+      {/* STAGE 2: MANUAL 4-CORNER PERSPECTIVE CROP */}
       {stage === 'crop' && (
         <div className="flex-1 flex flex-col min-h-0 bg-slate-950">
           <div className="flex-1 min-h-0 flex items-center justify-center p-4 sm:p-6 overflow-hidden">
@@ -1037,20 +665,20 @@ function DocumentScannerInner({ onClose, onCapture }: Omit<DocumentScannerModalP
               className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold border-0 cursor-pointer inline-flex items-center gap-1.5 shadow-lg"
             >
               <Sparkles size={14} />
-              <span>Apply Crop</span>
+              <span>Scan &amp; Enhance</span>
             </button>
           </div>
         </div>
       )}
 
-      {/* STAGE 3 (DEFAULT AFTER AUTO-CAPTURE): ENHANCED DOCUMENT PREVIEW */}
+      {/* STAGE 3: ENHANCED DOCUMENT PREVIEW & FILTER PICKER */}
       {stage === 'enhance' && (
         <div className="flex-1 flex flex-col min-h-0 bg-slate-950">
           <div className="flex-1 min-h-0 flex items-center justify-center p-4 sm:p-6 overflow-hidden relative">
             {processing ? (
               <div className="flex flex-col items-center gap-2 text-slate-300">
                 <Loader2 size={24} className="animate-spin text-emerald-400" />
-                <span className="text-xs font-semibold">Auto-cropping &amp; enhancing document...</span>
+                <span className="text-xs font-semibold">Straightening &amp; enhancing document...</span>
               </div>
             ) : (
               enhancedUrl && (
@@ -1099,19 +727,11 @@ function DocumentScannerInner({ onClose, onCapture }: Omit<DocumentScannerModalP
                 </button>
                 <button
                   type="button"
-                  onClick={handleRotate90}
-                  className="px-3 py-2 rounded-xl bg-white/10 hover:bg-white/15 text-xs font-semibold text-white border-0 cursor-pointer inline-flex items-center gap-1.5"
-                  title="Rotate 90°"
-                >
-                  <RotateCw size={13} />
-                </button>
-                <button
-                  type="button"
                   onClick={() => setStage('crop')}
                   className="px-3 py-2 rounded-xl bg-white/10 hover:bg-white/15 text-xs font-semibold text-slate-200 border-0 cursor-pointer inline-flex items-center gap-1.5"
                 >
                   <Crop size={13} />
-                  <span>Adjust</span>
+                  <span>Recrop</span>
                 </button>
               </div>
 
