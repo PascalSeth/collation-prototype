@@ -237,7 +237,15 @@ export default function PinkSheetsPage() {
         setAllStations((await stationsRes.json()) || []);
       }
       if (profRes.ok) {
-        setUserProfile(await profRes.json());
+        const prof = await profRes.json();
+        setUserProfile(prof);
+        try {
+          window.localStorage.setItem('ndc_profile_cache_v1', JSON.stringify(prof));
+        } catch {}
+      } else if (profRes.status === 401) {
+        try {
+          window.localStorage.removeItem('ndc_profile_cache_v1');
+        } catch {}
       }
     } catch (err) {
       console.error('Error loading pink sheets workspace:', err);
@@ -246,6 +254,14 @@ export default function PinkSheetsPage() {
       setRefreshing(false);
     }
   };
+
+  // Restore cached profile so field-agent scoping still applies when offline
+  useEffect(() => {
+    try {
+      const raw = window.localStorage.getItem('ndc_profile_cache_v1');
+      if (raw) setUserProfile((prev: any) => prev || JSON.parse(raw));
+    } catch {}
+  }, []);
 
   useEffect(() => {
     fetchAll();

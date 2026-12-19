@@ -11,6 +11,9 @@ export async function GET(request: Request) {
     const eventId = searchParams.get('eventId');
 
     const currentUser = await getAuthenticatedUser();
+    if (!currentUser) {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    }
     const isFieldRole =
       currentUser?.role === 'COLLATION_AGENT' || currentUser?.role === 'POLLING_OBSERVER';
 

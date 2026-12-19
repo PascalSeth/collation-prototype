@@ -122,6 +122,7 @@ function Topbar({ setIsMobileOpen }: TopbarProps) {
 
   const handleSignOut = async () => {
     try {
+      window.localStorage.removeItem('ndc_profile_cache_v1');
       await fetch('/api/auth/logout', { method: 'POST' });
     } catch (err) {
       console.error('Error logging out:', err);
