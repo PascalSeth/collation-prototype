@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { cookies } from 'next/headers';
 import prisma from '../../../../lib/prisma';
-import { verifyToken } from '../../../../lib/auth';
+import { verifyToken, credentialFingerprint } from '../../../../lib/auth';
 
 export async function GET() {
   try {
@@ -25,6 +25,11 @@ export async function GET() {
 
     if (!dbUser) {
       return NextResponse.json({ error: 'User profile not found in database' }, { status: 404 });
+    }
+
+    if (dbUser.status !== 'Active' || decoded.cv !== (await credentialFingerprint(dbUser))) {
+      cookieStore.delete('auth-session');
+      return NextResponse.json({ error: 'Session expired. Please sign in again.' }, { status: 401 });
     }
 
     return NextResponse.json({

@@ -20,9 +20,24 @@ export async function hashPassword(password: string): Promise<string> {
 }
 
 /**
+ * Fingerprint of a user's current credentials. Stored in the session token so that
+ * any password/PIN change invalidates all previously issued sessions.
+ */
+export async function credentialFingerprint(user: {
+  passwordHash?: string | null;
+  plainPassword?: string | null;
+  pinHash?: string | null;
+}): Promise<string> {
+  const raw = `${SECRET_KEY.length}|${user.passwordHash ?? ''}|${user.plainPassword ?? ''}|${user.pinHash ?? ''}`;
+  const data = new TextEncoder().encode(raw + (process.env.JWT_SECRET || process.env.AUTH_SECRET || ''));
+  const buf = await crypto.subtle.digest('SHA-256', data);
+  return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, '0')).join('').slice(0, 32);
+}
+
+/**
  * Encrypts and signs user session payload into a JWT.
  */
-export async function signToken(payload: { userId: string; role: string; email: string }) {
+export async function signToken(payload: { userId: string; role: string; email: string; cv?: string }) {
   return await new SignJWT(payload)
     .setProtectedHeader({ alg: 'HS256' })
     .setIssuedAt()

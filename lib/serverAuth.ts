@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { cookies } from 'next/headers';
 import prisma from './prisma';
-import { verifyToken } from './auth';
+import { verifyToken, credentialFingerprint } from './auth';
 
 export interface AuthenticatedUser {
   id: string;
@@ -40,6 +40,8 @@ export async function getAuthenticatedUser(): Promise<AuthenticatedUser | null> 
     });
 
     if (!user || user.status !== 'Active') return null;
+    // Reject sessions issued before the password/PIN was changed
+    if (decoded.cv !== (await credentialFingerprint(user))) return null;
     return user as AuthenticatedUser;
   } catch (error) {
     console.error('getAuthenticatedUser error:', error);

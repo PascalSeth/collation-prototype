@@ -1080,6 +1080,11 @@ export default function AgentsPage() {
                         <span className={`px-1.5 py-0.5 rounded border text-[9px] font-bold shrink-0 ${sheetChip.cls}`}>
                           {sheetChip.text}
                         </span>
+                        {assigned.length > 1 && (
+                          <span className="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200/80 text-[9px] font-bold shrink-0">
+                            {assigned.length} Agents
+                          </span>
+                        )}
                         {!isStaffed && center.registeredVoters >= 280 && (
                           <span className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 text-[8px] font-black uppercase shrink-0">
                             Key Centre
@@ -1188,12 +1193,12 @@ export default function AgentsPage() {
                               openDeployModal({
                                 regionId: center.regionId,
                                 centerCode: center.code,
-                                role: 'Observer',
+                                role: 'Collation Agent',
                               })
                             }
-                            className="w-full py-1 rounded-md border border-dashed border-slate-200 hover:border-emerald-300 hover:bg-emerald-50/40 text-[10px] font-bold text-slate-500 hover:text-emerald-700 flex items-center justify-center gap-1 transition-colors cursor-pointer"
+                            className="w-full py-1.5 rounded-md border border-dashed border-slate-200 hover:border-emerald-300 hover:bg-emerald-50/40 text-[10px] font-bold text-slate-500 hover:text-emerald-700 flex items-center justify-center gap-1 transition-colors cursor-pointer"
                           >
-                            <Plus size={10} /> Add backup / observer
+                            <Plus size={10} /> Add Another Agent
                           </button>
                         )}
                       </div>
@@ -1495,7 +1500,7 @@ export default function AgentsPage() {
                     {form.id ? 'Edit & Reassign Field Agent' : 'Deploy Field Agent'}
                   </h2>
                   <p className="text-[10px] text-emerald-200/80">
-                    NDC 2026 Congress · 16 Regions · 31 Voting Centres
+                    NDC 2026 Congress · {regions.length} Regions · {centers.length} Voting Centres
                   </p>
                 </div>
               </div>
@@ -1625,24 +1630,43 @@ export default function AgentsPage() {
                       Oversees all centres in region
                     </div>
                   ) : (
-                    <select
-                      value={form.centerCode}
-                      onChange={(e) => setForm((f) => ({ ...f, centerCode: e.target.value }))}
-                      className="w-full px-2.5 py-2 rounded-lg border border-slate-200 bg-white focus:border-emerald-500 focus:outline-none text-[11px] font-semibold text-slate-800"
-                    >
-                      <option value="">Unassigned / Regional Pool</option>
-                      {modalRegionCenters.map((c) => {
-                        const staffed = (agentsByCenterId.get(c.id) || []).some(
-                          (a) => a.status === 'Active' && a.realId !== form.id
-                        );
+                    <div className="space-y-1.5">
+                      <select
+                        value={form.centerCode}
+                        onChange={(e) => setForm((f) => ({ ...f, centerCode: e.target.value }))}
+                        className="w-full px-2.5 py-2 rounded-lg border border-slate-200 bg-white focus:border-emerald-500 focus:outline-none text-[11px] font-semibold text-slate-800"
+                      >
+                        <option value="">Unassigned / Regional Pool</option>
+                        {modalRegionCenters.map((c) => {
+                          const existingCount = (agentsByCenterId.get(c.id) || []).filter(
+                            (a) => a.status === 'Active' && a.realId !== form.id
+                          ).length;
+                          return (
+                            <option key={c.id} value={c.code}>
+                              {c.stationNo ? `PS #${String(c.stationNo).padStart(2, '0')} · ` : ''}
+                              {c.name} ({c.registeredVoters} max)
+                              {existingCount > 0
+                                ? ` · ${existingCount} ${existingCount === 1 ? 'agent' : 'agents'}`
+                                : ''}
+                            </option>
+                          );
+                        })}
+                      </select>
+                      {(() => {
+                        const chosen = modalRegionCenters.find((c) => c.code === form.centerCode);
+                        const teammates = chosen
+                          ? (agentsByCenterId.get(chosen.id) || []).filter(
+                              (a) => a.status === 'Active' && a.realId !== form.id
+                            )
+                          : [];
+                        if (teammates.length === 0) return null;
                         return (
-                          <option key={c.id} value={c.code}>
-                            {c.stationNo ? `PS #${String(c.stationNo).padStart(2, '0')} · ` : ''}
-                            {c.name} ({c.registeredVoters} max){staffed ? ' [Staffed]' : ''}
-                          </option>
+                          <p className="text-[10px] text-emerald-700 font-medium leading-snug">
+                            Also assigned here: {teammates.map((t) => t.name).join(', ')} (multiple agents allowed)
+                          </p>
                         );
-                      })}
-                    </select>
+                      })()}
+                    </div>
                   )}
                 </div>
               </div>

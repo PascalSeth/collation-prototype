@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { cookies } from 'next/headers';
 import prisma from '../../../../lib/prisma';
-import { hashPassword, signToken } from '../../../../lib/auth';
+import { hashPassword, signToken, credentialFingerprint } from '../../../../lib/auth';
 
 export async function POST(request: Request) {
   try {
@@ -59,6 +59,7 @@ export async function POST(request: Request) {
       userId: user.id,
       role: user.role,
       email: user.email,
+      cv: await credentialFingerprint(user),
     });
 
     // Set secure HTTP-only cookie
