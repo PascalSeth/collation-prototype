@@ -384,3 +384,280 @@ export function parsePinkSheetCsv(
     },
   };
 }
+
+export interface MasterExportStation {
+  code: string;
+  name: string;
+  regionName: string;
+  constituencyName?: string;
+  centreNo?: number | null;
+  stationNo?: number | null;
+  registeredVoters: number;
+  incidentsCount?: number;
+  isExcluded?: boolean;
+}
+
+export interface MasterExportSheet {
+  id?: string;
+  stationCode: string;
+  status: string;
+  overVoting?: boolean;
+  valid: number;
+  rejected: number;
+  totalCast: number;
+  spoiled?: number;
+  submittedBy?: string;
+  submittedAt?: string;
+  updatedAt?: string;
+  submissionMethod?: string;
+  images?: string[];
+  isRevised?: boolean;
+  revisionCount?: number;
+  revisionReason?: string | null;
+  revisionDate?: string | null;
+  beforeVotes?: Record<string, number> | null;
+  auditHistory?: Array<{
+    user: string;
+    userRole?: string | null;
+    action: string;
+    actionLabel?: string | null;
+    reason?: string | null;
+    time: string;
+  }>;
+  votes?: Record<string, number>;
+}
+
+/**
+ * Builds a complete, audit-ready UTF-8 BOM CSV of EVERY centre & pink sheet entry
+ * (no exclusions), sorted by Region then PS #, with all candidates + full audit columns.
+ */
+export function buildMasterPinkSheetsCsv(params: {
+  stations: MasterExportStation[];
+  sheets: MasterExportSheet[];
+  candidates: CsvCandidateMeta[];
+}): string {
+  const orderedCandidates = [...params.candidates].sort(
+    (a, b) => (a.ballotPosition ?? 999) - (b.ballotPosition ?? 999)
+  );
+  const sheetByCode = new Map(params.sheets.map((s) => [s.stationCode, s]));
+
+  // Combine all known stations (including excluded) + any sheet whose station wasn't in stations list
+  const seenCodes = new Set<string>();
+  const rowsSource: MasterExportStation[] = [];
+  for (const st of params.stations) {
+    seenCodes.add(st.code);
+    rowsSource.push(st);
+  }
+  for (const sh of params.sheets) {
+    if (!seenCodes.has(sh.stationCode)) {
+      rowsSource.push({
+        code: sh.stationCode,
+        name: sh.stationCode,
+        regionName: '',
+        stationNo: null,
+        registeredVoters: 0,
+      });
+    }
+  }
+
+  rowsSource.sort((a, b) => {
+    const regCmp = (a.regionName || '').localeCompare(b.regionName || '');
+    if (regCmp !== 0) return regCmp;
+    const psA = a.stationNo ?? 99999;
+    const psB = b.stationNo ?? 99999;
+    if (psA !== psB) return psA - psB;
+    return a.code.localeCompare(b.code);
+  });
+
+  const headers = [
+    'PS #',
+    'Centre #',
+    'Centre Code',
+    'Centre Name',
+    'Region',
+    'Constituency',
+    'Event Participation',
+    'Registered Voters',
+    'Pink Sheet ID',
+    'Status',
+    'Turnout %',
+    'Over-Voting',
+    'Variance (Cast - Max)',
+    'Valid Votes',
+    'Rejected Ballots',
+    'Total Votes Cast',
+    'Spoiled Ballots',
+    ...orderedCandidates.map((c, idx) => `#${String(c.ballotPosition ?? idx + 1).padStart(2, '0')} ${c.name}`),
+    'Submission Method',
+    'Submitted By',
+    'Submitted At',
+    'Last Updated',
+    'Revised?',
+    'Revision Count',
+    'Latest Revision Reason',
+    'Latest Revision Date',
+    'Previous Votes Snapshot (Before Revision)',
+    'Incidents Count',
+    'Photo 1 URL',
+    'Photo 2 URL',
+    'Full Audit Trail',
+  ].map(escapeCsvCell);
+
+  let sumReg = 0;
+  let sumValid = 0;
+  let sumRej = 0;
+  let sumCast = 0;
+  let sumSpoiled = 0;
+  let sumIncidents = 0;
+  const candTotals = new Array<number>(orderedCandidates.length).fill(0);
+
+  const bodyRows = rowsSource.map((st) => {
+    const sh = sheetByCode.get(st.code);
+    const reg = st.registeredVoters || 0;
+    const incidents = st.incidentsCount || 0;
+    sumReg += reg;
+    sumIncidents += incidents;
+
+    if (!sh) {
+      return [
+        st.stationNo != null ? `PS #${String(st.stationNo).padStart(2, '0')}` : '',
+        st.centreNo ?? '',
+        st.code,
+        st.name,
+        st.regionName,
+        st.constituencyName || '',
+        st.isExcluded ? 'EXCLUDED' : 'ACTIVE',
+        reg,
+        '',
+        'NOT REPORTED',
+        '0.0%',
+        'NO',
+        0,
+        0,
+        0,
+        0,
+        0,
+        ...orderedCandidates.map(() => 0),
+        '',
+        '',
+        '',
+        '',
+        'NO',
+        0,
+        '',
+        '',
+        '',
+        incidents,
+        '',
+        '',
+        '',
+      ]
+        .map(escapeCsvCell)
+        .join(',');
+    }
+
+    const valid = sh.valid || 0;
+    const rej = sh.rejected || 0;
+    const cast = sh.totalCast || 0;
+    const spoiled = sh.spoiled || 0;
+    const turnoutPct = reg > 0 ? `${((cast / reg) * 100).toFixed(1)}%` : '0.0%';
+    const variance = reg > 0 ? cast - reg : 0;
+
+    sumValid += valid;
+    sumRej += rej;
+    sumCast += cast;
+    sumSpoiled += spoiled;
+
+    const candCells = orderedCandidates.map((c, idx) => {
+      const v = Math.max(0, Math.floor(Number(sh.votes?.[c.code]) || 0));
+      candTotals[idx] += v;
+      return v;
+    });
+
+    const auditSummary = (sh.auditHistory || [])
+      .map(
+        (h) =>
+          `[${h.time}] ${h.action}${h.actionLabel ? ` (${h.actionLabel})` : ''} by ${h.user}${h.userRole ? ` [${h.userRole}]` : ''}${h.reason ? ` — ${h.reason}` : ''}`
+      )
+      .join(' | ');
+
+    const beforeSnapshot = sh.beforeVotes ? JSON.stringify(sh.beforeVotes) : '';
+
+    return [
+      st.stationNo != null ? `PS #${String(st.stationNo).padStart(2, '0')}` : '',
+      st.centreNo ?? '',
+      st.code,
+      st.name,
+      st.regionName,
+      st.constituencyName || '',
+      st.isExcluded ? 'EXCLUDED' : 'ACTIVE',
+      reg,
+      sh.id || '',
+      sh.status || 'PENDING',
+      turnoutPct,
+      sh.overVoting ? 'YES' : 'NO',
+      variance,
+      valid,
+      rej,
+      cast,
+      spoiled,
+      ...candCells,
+      sh.submissionMethod || '',
+      sh.submittedBy || '',
+      sh.submittedAt || '',
+      sh.updatedAt || '',
+      sh.isRevised ? 'YES' : 'NO',
+      sh.revisionCount || 0,
+      sh.revisionReason || '',
+      sh.revisionDate || '',
+      beforeSnapshot,
+      incidents,
+      sh.images?.[0] || '',
+      sh.images?.[1] || '',
+      auditSummary,
+    ]
+      .map(escapeCsvCell)
+      .join(',');
+  });
+
+  const totalTurnoutPct = sumReg > 0 ? `${((sumCast / sumReg) * 100).toFixed(1)}%` : '0.0%';
+
+  const totalsRow = [
+    'TOTAL',
+    '',
+    `${rowsSource.length} Centres`,
+    `${params.sheets.length} Reported`,
+    'ALL REGIONS',
+    '',
+    '',
+    sumReg,
+    '',
+    '',
+    totalTurnoutPct,
+    '',
+    '',
+    sumValid,
+    sumRej,
+    sumCast,
+    sumSpoiled,
+    ...candTotals,
+    '',
+    '',
+    '',
+    '',
+    '',
+    '',
+    '',
+    '',
+    '',
+    sumIncidents,
+    '',
+    '',
+    '',
+  ]
+    .map(escapeCsvCell)
+    .join(',');
+
+  // Prepend UTF-8 BOM so Microsoft Excel opens with clean encoding
+  return '\uFEFF' + [headers.join(','), ...bodyRows, totalsRow].join('\r\n');
+}

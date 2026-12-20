@@ -35,6 +35,7 @@ import { isSupervisorOrAbove, isAdminOrAbove, canApproveSubmission, ROLE_LABELS 
 import CandidateAvatar from '../../../components/CandidateAvatar';
 import PinkSheetOcrCompare from '../../../components/PinkSheetOcrCompare';
 import DocumentScannerModal from '../../../components/DocumentScannerModal';
+import PinkSheetImageLightbox from '../../../components/PinkSheetImageLightbox';
 import {
   FOCUS_CANDIDATE,
   findFocusCandidate,
@@ -51,6 +52,8 @@ import {
   markOfflineQueueError,
   buildPinkSheetCsv,
   buildCsvFilename,
+  downloadPinkSheetCsv,
+  buildMasterPinkSheetsCsv,
   shareOrDownloadPinkSheetCsv,
   buildWhatsAppSummary,
   parsePinkSheetCsv,
@@ -187,6 +190,7 @@ export default function PinkSheetsPage() {
   const [selectedPhotos, setSelectedPhotos] = useState<{ file: File; previewUrl: string }[]>([]);
   const [retakePhotoIndex, setRetakePhotoIndex] = useState<number | null>(null);
   const [showScanner, setShowScanner] = useState(false);
+  const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [uploadingImage, setUploadingImage] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
@@ -278,6 +282,75 @@ export default function PinkSheetsPage() {
     const interval = setInterval(() => fetchAll(false), 10000);
     return () => clearInterval(interval);
   }, [selectedEvent?.id]);
+
+  const handleExportAllExcelCsv = async () => {
+    if (!canImportCsv) return;
+
+    // Fetch ALL centres with includeExcluded=true so no centre is omitted for audit purposes
+    let exportStations: any[] = allStations;
+    try {
+      const evQuery = selectedEvent?.id
+        ? `?eventId=${selectedEvent.id}&includeExcluded=true`
+        : '?includeExcluded=true';
+      const res = await fetch(`/api/setup/centers${evQuery}`);
+      if (res.ok) {
+        const json = await res.json();
+        if (Array.isArray(json) && json.length > 0) {
+          exportStations = json;
+        }
+      }
+    } catch {}
+
+    const csv = buildMasterPinkSheetsCsv({
+      stations: exportStations.map((s) => ({
+        code: s.code,
+        name: s.name,
+        regionName: s.regionName || '',
+        constituencyName: s.constituencyName || '',
+        centreNo: s.centreNo ?? null,
+        stationNo: s.stationNo ?? null,
+        registeredVoters: s.registeredVoters || 0,
+        incidentsCount: s.incidentsCount || 0,
+        isExcluded: Boolean(s.isExcluded),
+      })),
+      sheets: pinkSheets.map((ps) => ({
+        id: ps.id,
+        stationCode: ps.stationCode,
+        status: ps.status,
+        overVoting: ps.overVoting,
+        valid: ps.valid,
+        rejected: ps.rejected,
+        totalCast: ps.totalCast,
+        spoiled: ps.spoiled,
+        submittedBy: ps.submittedBy,
+        submittedAt: ps.submittedAt,
+        updatedAt: ps.updatedAt,
+        submissionMethod: ps.submissionMethod,
+        images: ps.images,
+        isRevised: ps.isRevised,
+        revisionCount: ps.revisionCount,
+        revisionReason: ps.revisionReason,
+        revisionDate: ps.revisionDate,
+        beforeVotes: ps.beforeVotes,
+        auditHistory: ps.auditHistory,
+        votes: ps.votes,
+      })),
+      candidates: candidates.map((c: any, idx: number) => ({
+        code: c.code,
+        name: c.name,
+        shortName: c.shortName,
+        ballotPosition: c.ballotPosition ?? idx + 1,
+      })),
+    });
+
+    const stamp = new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-');
+    const evSlug = (selectedEvent?.name || 'NDC_2026')
+      .replace(/[^a-zA-Z0-9]+/g, '_')
+      .replace(/^_|_$/g, '')
+      .slice(0, 28);
+    downloadPinkSheetCsv(csv, `${evSlug}_Full_Audit_${stamp}.csv`);
+    showNotice(`Exported ${exportStations.length} centres (${pinkSheets.length} reported) with full audit data.`);
+  };
 
   // Sync a single or all offline queued pink sheets when online
   const syncOfflineQueue = async (singleEntryId?: string) => {
@@ -897,6 +970,14 @@ export default function PinkSheetsPage() {
                 onChange={handleCsvFileSelected}
                 className="hidden"
               />
+              <button
+                type="button"
+                onClick={handleExportAllExcelCsv}
+                className="h-9 px-3 bg-white hover:bg-slate-50 text-emerald-800 border border-emerald-200 text-xs font-bold rounded-xl inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+              >
+                <Download size={13} />
+                <span>Export CSV / Excel</span>
+              </button>
               <button
                 type="button"
                 onClick={() => csvFileInputRef.current?.click()}
@@ -2183,30 +2264,28 @@ export default function PinkSheetsPage() {
                             <ImageIcon size={13} className="text-emerald-700" />
                             Signed Pink Sheet Photo ({selectedSheet.images.length})
                           </span>
-                          <a
-                            href={selectedSheet.images[0]}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="text-[11px] font-semibold text-emerald-700 hover:underline inline-flex items-center gap-1"
+                          <button
+                            type="button"
+                            onClick={() => setLightboxIndex(0)}
+                            className="text-[11px] font-semibold text-emerald-700 hover:underline inline-flex items-center gap-1 border-0 bg-transparent p-0 cursor-pointer"
                           >
-                            Full Size <ExternalLink size={11} />
-                          </a>
+                            Full Size
+                          </button>
                         </div>
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                           {selectedSheet.images.map((img, i) => (
-                            <a
+                            <button
                               key={i}
-                              href={img}
-                              target="_blank"
-                              rel="noreferrer"
-                              className="block rounded-lg overflow-hidden border border-slate-200 bg-white"
+                              type="button"
+                              onClick={() => setLightboxIndex(i)}
+                              className="block w-full rounded-lg overflow-hidden border border-slate-200 bg-white hover:border-emerald-500 transition-colors cursor-pointer p-0 text-left"
                             >
                               <img
                                 src={img}
                                 alt={`Signed pink sheet ${i + 1}`}
                                 className="w-full max-h-60 object-contain bg-slate-950/5"
                               />
-                            </a>
+                            </button>
                           ))}
                         </div>
                       </div>
@@ -2629,6 +2708,13 @@ export default function PinkSheetsPage() {
           </div>
         </div>
       )}
+
+      <PinkSheetImageLightbox
+        images={selectedSheet?.images || []}
+        initialIndex={lightboxIndex}
+        title={selectedSheet ? `${selectedSheet.stationName} (${selectedSheet.stationCode})` : undefined}
+        onClose={() => setLightboxIndex(null)}
+      />
 
       {/* WhatsApp-style Document Scanner Modal */}
       <DocumentScannerModal

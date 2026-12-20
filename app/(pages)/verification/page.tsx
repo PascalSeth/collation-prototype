@@ -22,6 +22,7 @@ import {
 import { useEvent } from '../../../lib/EventContext';
 import { canAccessVerification, canApproveSubmission, ROLE_LABELS } from '../../../lib/rbac';
 import CandidateAvatar from '../../../components/CandidateAvatar';
+import PinkSheetImageLightbox from '../../../components/PinkSheetImageLightbox';
 import { FOCUS_CANDIDATE, isFocusCandidate, computeFocusPerformance, getFocusCandidatePhotoUrl } from '../../../lib/focusCandidate';
 
 interface ReviewSheetItem {
@@ -153,6 +154,7 @@ export default function VerificationPage() {
 
   // Sheet Review Modal
   const [reviewingSheet, setReviewingSheet] = useState<ReviewSheetItem | null>(null);
+  const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
   const [showZeroVotes, setShowZeroVotes] = useState(false);
   const [sheetNotes, setSheetNotes] = useState('');
   const [processingSheet, setProcessingSheet] = useState(false);
@@ -751,28 +753,26 @@ export default function VerificationPage() {
                     <ImageIcon size={11} /> Signed Pink Sheet Photo
                   </span>
                   {reviewingSheet.images[0] && (
-                    <a
-                      href={reviewingSheet.images[0]}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="text-[10px] font-bold text-emerald-700 hover:underline inline-flex items-center gap-0.5"
+                    <button
+                      type="button"
+                      onClick={() => setLightboxIndex(0)}
+                      className="text-[10px] font-bold text-emerald-700 hover:underline inline-flex items-center gap-0.5 border-0 bg-transparent p-0 cursor-pointer"
                     >
-                      Full Size <ExternalLink size={10} />
-                    </a>
+                      Full Size
+                    </button>
                   )}
                 </div>
 
                 {reviewingSheet.images.length > 0 ? (
                   reviewingSheet.images.map((img, idx) => (
-                    <a
+                    <button
                       key={idx}
-                      href={img}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="block rounded-xl overflow-hidden border border-slate-200 bg-white"
+                      type="button"
+                      onClick={() => setLightboxIndex(idx)}
+                      className="block w-full rounded-xl overflow-hidden border border-slate-200 bg-white hover:border-emerald-500 transition-colors cursor-pointer p-0 text-left"
                     >
                       <img src={img} alt={`Pink sheet ${idx + 1}`} className="w-full max-h-72 md:max-h-96 object-contain" />
-                    </a>
+                    </button>
                   ))
                 ) : (
                   <div className="flex-1 min-h-[140px] rounded-xl border border-dashed border-slate-300 bg-white/80 flex flex-col items-center justify-center p-4 text-center">
@@ -1050,6 +1050,12 @@ export default function VerificationPage() {
           </div>
         </div>
       )}
+      <PinkSheetImageLightbox
+        images={reviewingSheet?.images || []}
+        initialIndex={lightboxIndex}
+        title={reviewingSheet ? `${reviewingSheet.stationName} (${reviewingSheet.stationCode})` : undefined}
+        onClose={() => setLightboxIndex(null)}
+      />
     </div>
   );
 }
