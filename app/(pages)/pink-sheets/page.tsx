@@ -2037,7 +2037,7 @@ export default function PinkSheetsPage() {
                     votes: csvImportPreview.votes[c.code] || 0,
                   }))
                   .filter((r) => r.votes > 0)
-                  .sort((a, b) => b.votes - a.votes);
+                  .sort((a, b) => (a.pos ?? 999) - (b.pos ?? 999));
 
                 return (
                   <>
@@ -2333,7 +2333,7 @@ export default function PinkSheetsPage() {
                           votes: selectedSheet.votes?.[c.code] || 0,
                         }))
                         .filter((r) => showZeroInDossier || r.votes > 0)
-                        .sort((a, b) => b.votes - a.votes || a.pos - b.pos);
+                        .sort((a, b) => a.pos - b.pos);
 
                       if (rows.length === 0) {
                         return (

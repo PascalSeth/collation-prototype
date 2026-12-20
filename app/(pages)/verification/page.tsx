@@ -861,7 +861,7 @@ export default function VerificationPage() {
                         v: reviewingSheet.votes?.[c.code] || 0,
                       }))
                       .filter((r) => showZeroVotes || r.v > 0)
-                      .sort((a, b) => b.v - a.v || a.pos - b.pos);
+                      .sort((a, b) => a.pos - b.pos);
 
                     if (rows.length === 0) {
                       return <div className="py-6 text-center text-[11px] text-slate-400">No candidate votes entered.</div>;
