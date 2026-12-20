@@ -184,8 +184,8 @@ export default function PinkSheetsPage() {
   const [spoiledVotes, setSpoiledVotes] = useState<number>(0);
   const [revisionReason, setRevisionReason] = useState('');
   const [agentPassword, setAgentPassword] = useState('');
-  const [selectedFile, setSelectedFile] = useState<File | null>(null);
-  const [previewUrl, setPreviewUrl] = useState<string>('');
+  const [selectedPhotos, setSelectedPhotos] = useState<{ file: File; previewUrl: string }[]>([]);
+  const [retakePhotoIndex, setRetakePhotoIndex] = useState<number | null>(null);
   const [showScanner, setShowScanner] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [uploadingImage, setUploadingImage] = useState(false);
@@ -348,12 +348,12 @@ export default function PinkSheetsPage() {
     };
   }, [selectedEvent?.id, userProfile?.id]);
 
-  // Clean up object preview URL on change/unmount
+  // Clean up object preview URLs on unmount
   useEffect(() => {
     return () => {
-      if (previewUrl) URL.revokeObjectURL(previewUrl);
+      selectedPhotos.forEach((p) => URL.revokeObjectURL(p.previewUrl));
     };
-  }, [previewUrl]);
+  }, [selectedPhotos]);
 
   const sheetByStationCode = useMemo(() => {
     const map = new Map<string, PinkSheetItem>();
@@ -483,11 +483,8 @@ export default function PinkSheetsPage() {
   }
 
   function openSubmitModalForStation(station?: StationItem) {
-    setSelectedFile(null);
-    if (previewUrl) {
-      URL.revokeObjectURL(previewUrl);
-      setPreviewUrl('');
-    }
+    clearSelectedPhotos();
+    setRetakePhotoIndex(null);
     setAgentPassword('');
 
     if (userProfile?.assignedStationCode && !isSupervisor) {
@@ -518,18 +515,41 @@ export default function PinkSheetsPage() {
   }
 
   function handleFileChange(e: React.ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    if (previewUrl) URL.revokeObjectURL(previewUrl);
-    setSelectedFile(file);
-    setPreviewUrl(URL.createObjectURL(file));
-    setErrorMsg('');
+    const files = Array.from(e.target.files || []);
+    e.target.value = '';
+    if (files.length === 0) return;
+
+    const remaining = 2 - selectedPhotos.length;
+    if (remaining <= 0) {
+      setErrorMsg('Maximum of 2 pink sheet photos (Page 1 & Page 2) allowed.');
+      return;
+    }
+
+    const accepted = files.slice(0, remaining).map((file) => ({
+      file,
+      previewUrl: URL.createObjectURL(file),
+    }));
+    setSelectedPhotos((prev) => [...prev, ...accepted]);
+    if (files.length > remaining) {
+      setErrorMsg('Only 2 pink sheet photos are allowed. Extra photos were skipped.');
+    } else {
+      setErrorMsg('');
+    }
   }
 
-  function clearSelectedFile() {
-    if (previewUrl) URL.revokeObjectURL(previewUrl);
-    setSelectedFile(null);
-    setPreviewUrl('');
+  function removePhotoAt(index: number) {
+    setSelectedPhotos((prev) => {
+      const target = prev[index];
+      if (target) URL.revokeObjectURL(target.previewUrl);
+      return prev.filter((_, i) => i !== index);
+    });
+  }
+
+  function clearSelectedPhotos() {
+    setSelectedPhotos((prev) => {
+      prev.forEach((p) => URL.revokeObjectURL(p.previewUrl));
+      return [];
+    });
   }
 
   // Live math calculation in Submit Modal
@@ -763,23 +783,25 @@ export default function PinkSheetsPage() {
     setErrorMsg('');
 
     try {
-      let uploadedUrl = '';
-      if (selectedFile) {
+      const uploadedUrls: string[] = [];
+      if (selectedPhotos.length > 0) {
         setUploadingImage(true);
-        const fd = new FormData();
-        fd.append('file', selectedFile);
-        fd.append('folder', 'pink-sheets');
-        const upRes = await fetch('/api/upload', { method: 'POST', body: fd });
-        setUploadingImage(false);
-
-        if (!upRes.ok) {
-          const upErr = await upRes.json().catch(() => ({}));
-          setErrorMsg(upErr.error || 'Failed to upload pink sheet photo.');
-          setSubmitting(false);
-          return;
+        for (const photo of selectedPhotos) {
+          const fd = new FormData();
+          fd.append('file', photo.file);
+          fd.append('folder', 'pink-sheets');
+          const upRes = await fetch('/api/upload', { method: 'POST', body: fd });
+          if (!upRes.ok) {
+            setUploadingImage(false);
+            const upErr = await upRes.json().catch(() => ({}));
+            setErrorMsg(upErr.error || 'Failed to upload pink sheet photo.');
+            setSubmitting(false);
+            return;
+          }
+          const upJson = await upRes.json();
+          if (upJson.url) uploadedUrls.push(upJson.url);
         }
-        const upJson = await upRes.json();
-        uploadedUrl = upJson.url || '';
+        setUploadingImage(false);
       }
 
       const res = await fetch('/api/pink-sheets', {
@@ -793,7 +815,7 @@ export default function PinkSheetsPage() {
           spoiledVotes: spoiledVotes || 0,
           votes: candidateVotes,
           revisionReason: isRevisionMode ? revisionReason.trim() || undefined : undefined,
-          imageUrls: uploadedUrl ? [uploadedUrl] : [],
+          imageUrls: uploadedUrls,
         }),
       });
 
@@ -1773,62 +1795,91 @@ export default function PinkSheetsPage() {
                 </div>
               </div>
 
-              {/* 3. Signed Pink Sheet Document Scan / Photo Upload (for Admin OCR & Visual Verification) */}
-              <div className="space-y-1.5">
-                <label className="block text-[10px] font-extrabold text-slate-500 uppercase tracking-wider">
-                  3. Signed Pink Sheet Scan (For Admin OCR Verification)
-                </label>
+              {/* 3. Signed Pink Sheet Document Scan / Photo Upload (Max 2 Photos: Page 1 & Page 2) */}
+              <div className="space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <label className="block text-[10px] font-extrabold text-slate-500 uppercase tracking-wider">
+                    3. Signed Pink Sheet Photos (Page 1 &amp; Page 2)
+                  </label>
+                  <span
+                    className={`text-[10px] font-extrabold px-2 py-0.5 rounded-full tabular-nums ${
+                      selectedPhotos.length === 2
+                        ? 'bg-emerald-100 text-emerald-800'
+                        : 'bg-slate-100 text-slate-600'
+                    }`}
+                  >
+                    {selectedPhotos.length} / 2 photos
+                  </span>
+                </div>
 
-                {previewUrl ? (
-                  <div className="rounded-xl border border-emerald-200 bg-emerald-50/30 p-2.5 flex items-center gap-3">
-                    <img
-                      src={previewUrl}
-                      alt="Pink sheet scan preview"
-                      className="w-16 h-20 object-cover rounded-lg border border-slate-200 shrink-0 bg-white"
-                    />
-                    <div className="min-w-0 flex-1">
-                      <p className="text-xs font-bold text-slate-800 truncate">{selectedFile?.name}</p>
-                      <p className="text-[10px] text-emerald-700 font-semibold mt-0.5">
-                        Scanned document ready to upload
-                      </p>
-                      <div className="mt-1.5 flex items-center gap-3">
-                        <button
-                          type="button"
-                          onClick={() => setShowScanner(true)}
-                          className="text-[10px] font-bold text-emerald-700 hover:underline border-0 bg-transparent p-0 cursor-pointer inline-flex items-center gap-1"
-                        >
-                          <ScanLine size={11} />
-                          Rescan
-                        </button>
-                        <button
-                          type="button"
-                          onClick={clearSelectedFile}
-                          className="text-[10px] font-bold text-red-600 hover:underline border-0 bg-transparent p-0 cursor-pointer"
-                        >
-                          Remove
-                        </button>
+                {selectedPhotos.length > 0 && (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    {selectedPhotos.map((photo, idx) => (
+                      <div
+                        key={photo.previewUrl}
+                        className="rounded-xl border border-emerald-200 bg-emerald-50/30 p-2.5 flex items-center gap-3"
+                      >
+                        <img
+                          src={photo.previewUrl}
+                          alt={`Pink sheet page ${idx + 1}`}
+                          className="w-14 h-18 object-cover rounded-lg border border-slate-200 shrink-0 bg-white"
+                        />
+                        <div className="min-w-0 flex-1">
+                          <p className="text-[10px] font-extrabold uppercase tracking-wider text-emerald-700">
+                            Page {idx + 1}
+                          </p>
+                          <p className="text-xs font-bold text-slate-800 truncate">{photo.file.name}</p>
+                          <div className="mt-1.5 flex items-center gap-3">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setRetakePhotoIndex(idx);
+                                setShowScanner(true);
+                              }}
+                              className="text-[10px] font-bold text-emerald-700 hover:underline border-0 bg-transparent p-0 cursor-pointer inline-flex items-center gap-1"
+                            >
+                              <ScanLine size={11} />
+                              Rescan
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => removePhotoAt(idx)}
+                              className="text-[10px] font-bold text-red-600 hover:underline border-0 bg-transparent p-0 cursor-pointer"
+                            >
+                              Remove
+                            </button>
+                          </div>
+                        </div>
                       </div>
-                    </div>
+                    ))}
                   </div>
-                ) : (
+                )}
+
+                {selectedPhotos.length < 2 && (
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                     <button
                       type="button"
-                      onClick={() => setShowScanner(true)}
+                      onClick={() => {
+                        setRetakePhotoIndex(null);
+                        setShowScanner(true);
+                      }}
                       className="flex items-center justify-center gap-2 p-3 border border-emerald-600 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl cursor-pointer transition-colors shadow-xs"
                     >
                       <ScanLine size={16} />
-                      <span className="text-xs font-bold">Scan Document (Camera)</span>
+                      <span className="text-xs font-bold">
+                        Scan Page {selectedPhotos.length + 1} (Camera)
+                      </span>
                     </button>
 
                     <label className="flex items-center justify-center gap-2 p-3 border border-dashed border-slate-300 hover:border-emerald-600 bg-slate-50/70 hover:bg-emerald-50/30 rounded-xl cursor-pointer transition-colors">
                       <Camera size={15} className="text-slate-500" />
                       <span className="text-xs font-semibold text-slate-600">
-                        Upload Existing Photo
+                        Upload Photo{selectedPhotos.length === 0 ? 's (Max 2)' : ' (1 left)'}
                       </span>
                       <input
                         type="file"
                         accept="image/*"
+                        multiple
                         onChange={handleFileChange}
                         className="hidden"
                       />
@@ -2582,11 +2633,23 @@ export default function PinkSheetsPage() {
       {/* WhatsApp-style Document Scanner Modal */}
       <DocumentScannerModal
         open={showScanner}
-        onClose={() => setShowScanner(false)}
+        onClose={() => {
+          setShowScanner(false);
+          setRetakePhotoIndex(null);
+        }}
         onCapture={(file, url) => {
-          if (previewUrl) URL.revokeObjectURL(previewUrl);
-          setSelectedFile(file);
-          setPreviewUrl(url);
+          setSelectedPhotos((prev) => {
+            if (retakePhotoIndex !== null && prev[retakePhotoIndex]) {
+              URL.revokeObjectURL(prev[retakePhotoIndex].previewUrl);
+              return prev.map((p, i) => (i === retakePhotoIndex ? { file, previewUrl: url } : p));
+            }
+            if (prev.length >= 2) {
+              URL.revokeObjectURL(url);
+              return prev;
+            }
+            return [...prev, { file, previewUrl: url }];
+          });
+          setRetakePhotoIndex(null);
         }}
       />
     </div>

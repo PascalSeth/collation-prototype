@@ -321,7 +321,15 @@ export async function POST(request: Request) {
     const cast = val + rej;
     const centerMaxVoters = station.registeredVoters || 0;
     const overVotingFlag = centerMaxVoters > 0 && cast > centerMaxVoters;
-    const incomingImages: string[] = Array.isArray(imageUrls) ? imageUrls.filter((u): u is string => typeof u === 'string' && u.trim().length > 0) : [];
+    const incomingImages: string[] = Array.isArray(imageUrls)
+      ? imageUrls.filter((u): u is string => typeof u === 'string' && u.trim().length > 0)
+      : [];
+    if (incomingImages.length > 2) {
+      return NextResponse.json(
+        { error: 'Maximum of 2 pink sheet photos (Page 1 & Page 2) allowed.' },
+        { status: 400 }
+      );
+    }
 
     const afterVotesMap: Record<string, number> = {
       ...normalizedVotesByCode,
@@ -359,9 +367,10 @@ export async function POST(request: Request) {
             throw new Error('REVISION_REASON_REQUIRED');
           }
 
-          const mergedImages = existingPinkSheet
+          const mergedImages = (existingPinkSheet
             ? Array.from(new Set([...(existingPinkSheet.imageUrls || []), ...incomingImages]))
-            : incomingImages;
+            : incomingImages
+          ).slice(-2);
 
           // Agent submissions go to PENDING for Admin approval; Admin/Supervisor direct entries are VERIFIED.
           // Even when over-voting/variance is detected, keep results in the system for live tracking (do not auto-reject);
