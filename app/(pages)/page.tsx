@@ -16,6 +16,7 @@ import {
   FileText,
 } from 'lucide-react';
 import NationalPieChart, { CandidateAvatar } from '../../components/NationalPieChart';
+import AllCandidatesPieChart from '../../components/AllCandidatesPieChart';
 import GhanaRegionalMap from '../../components/GhanaRegionalMap';
 import { useEvent } from '../../lib/EventContext';
 import {
@@ -342,6 +343,16 @@ export default function OverviewDashboardPage() {
 
   return (
     <div className="space-y-5 max-w-6xl mx-auto">
+      {/* ==================== 0. ALL CONTESTANTS PIE CHART (TOP) ==================== */}
+      <AllCandidatesPieChart
+        candidates={chartCandidates}
+        votesMap={votesMap}
+        totalVotes={totalVotes}
+        centresIn={centresIn}
+        centresTotal={centresTotal}
+        eventName={data.event?.name}
+      />
+
       {/* ==================== 1. CALM EXECUTIVE HERO ==================== */}
       <section className="rounded-2xl bg-white border border-slate-200/80 shadow-xs overflow-hidden">
         {/* Thin Ghana / NDC signature ribbon */}
